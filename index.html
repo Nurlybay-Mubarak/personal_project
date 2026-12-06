@@ -254,8 +254,46 @@
 
   <footer class="site-footer">
     <p>© <span id="year">2026</span> Nurlybay Mubarak</p>
+    <!-- Hidden until JS runs: without JS there is no way to sign in, so no dead button. -->
+    <button type="button" class="instr-open" data-i18n="instr.open" hidden aria-haspopup="dialog">For my instructor</button>
     <a href="#top" data-i18n="footer.top">Back to top ↑</a>
   </footer>
+
+  <!--
+    INSTRUCTOR ACCESS (src/instructor.ts, api/instructor.ts)
+    Sign-in form for my instructor. The data is NOT in this page or in the site's code:
+    after a correct login the server function returns it, it is shown here, and it is
+    removed from the page again when the dialog closes.
+    <dialog> + showModal(): focus is trapped inside, Esc closes, focus returns to the button.
+    data-lenis-prevent: smooth scroll leaves wheel/touch inside the dialog alone.
+  -->
+  <dialog class="instr" aria-labelledby="instr-title" data-lenis-prevent>
+    <div class="instr-panel">
+    <h2 id="instr-title" class="instr-title" data-i18n="instr.title">Instructor access</h2>
+    <form class="instr-form">
+      <p class="instr-note" data-i18n="instr.note">Additional student details. Sign in with the login you received from me.</p>
+      <label class="instr-field">
+        <span data-i18n="instr.login">Login</span>
+        <input name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+      </label>
+      <label class="instr-field">
+        <span data-i18n="instr.password">Password</span>
+        <input name="password" type="password" autocomplete="current-password" required />
+      </label>
+      <p class="instr-error" role="alert"></p>
+      <div class="instr-actions">
+        <button type="submit" class="instr-btn instr-btn-main" data-i18n="instr.submit">Sign in</button>
+        <button type="button" class="instr-btn instr-close" data-i18n="instr.close">Close</button>
+      </div>
+    </form>
+    <div class="instr-data" hidden>
+      <dl class="instr-list"></dl>
+      <div class="instr-actions">
+        <button type="button" class="instr-btn instr-close" data-i18n="instr.close">Close</button>
+      </div>
+    </div>
+    </div>
+  </dialog>
 
   <!-- WebGL hover canvas (created by JS only when WebGL + hover + motion are available) -->
   <script type="module" src="/src/main.ts"></script>

@@ -74,6 +74,14 @@ applyLang(lang);
 buildMarquee(lang);
 $('#year').textContent = String(new Date().getFullYear());
 
+/* Instructor access (footer button → sign-in dialog). The module is fetched on the
+   first click only; the button stays hidden without JS (see index.html). */
+const instrBtn = $<HTMLButtonElement>('.instr-open');
+instrBtn.hidden = false;
+instrBtn.addEventListener('click', () => {
+  import('./instructor').then((m) => m.openInstructorDialog());
+});
+
 /* ------------------------------------------------------------------ */
 /* Hero avatars (one outfit per language)                              */
 /* ------------------------------------------------------------------ */
