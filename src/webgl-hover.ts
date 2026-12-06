@@ -27,33 +27,44 @@ const vertex = /* glsl */ `
 
 const fragment = /* glsl */ `
   precision highp float;
-  uniform sampler2D tMap;
-  uniform vec2  uVel;     // cursor velocity, roughly -1..1 per axis
-  uniform float uAlpha;   // fade in/out
+  uniform sampler2D tMap;   // cover of the row under the cursor
+  uniform sampler2D tPrev;  // cover of the previous row (wiped away by uProgress)
+  uniform vec2  uVel;       // cursor velocity, roughly -1..1 per axis
+  uniform float uAlpha;     // fade in/out
   uniform float uTime;
+  uniform float uProgress;  // 0 → 1: wipe from tPrev to tMap when the row changes
+  uniform float uScale;     // < 1 → image drawn smaller; tweened back to 1 = a "pop" on enter
   varying vec2 vUv;
+
+  // RGB split along the velocity direction (chromatic aberration).
+  vec3 split(sampler2D t, vec2 uv, vec2 shift) {
+    return vec3(texture2D(t, uv + shift).r, texture2D(t, uv).g, texture2D(t, uv - shift).b);
+  }
 
   void main() {
     // 1) Inset the image so distortion has room to spill without hard clipping.
-    vec2 uv = (vUv - 0.5) * 1.18 + 0.5;
+    //    Dividing by uScale zooms it: 0.9 → smaller, springing back to 1.
+    vec2 uv = (vUv - 0.5) * 1.18 / uScale + 0.5;
 
     // 2) Bend: push pixels along the velocity, more in the middle than at the edges
     //    (sin(uv*PI) is 0 at edges, 1 at centre) → a soft "drag" curve.
     float bend = sin(uv.y * 3.14159) * sin(uv.x * 3.14159);
-    uv -= uVel * bend * 0.12;
+    uv -= uVel * bend * 0.16;
 
     // 3) Small living ripple so a still image isn't dead.
     uv.y += sin(uv.x * 10.0 + uTime) * 0.004 * length(uVel) * 4.0;
 
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
 
-    // 4) RGB split along the velocity direction (chromatic aberration).
-    vec2 shift = uVel * 0.02;
-    float r = texture2D(tMap, uv + shift).r;
-    float g = texture2D(tMap, uv).g;
-    float b = texture2D(tMap, uv - shift).b;
+    // 4) Row change: a soft diagonal wipe (bottom-left → top-right) from the old cover
+    //    to the new one. d is each pixel's place along that diagonal (0..1); the edge
+    //    sweeps past every pixel as uProgress goes 0 → 1.
+    vec2 shift = uVel * 0.028;
+    float d = uv.x * 0.6 + uv.y * 0.4;
+    float m = smoothstep(d - 0.18, d, uProgress * 1.18);
+    vec3 col = mix(split(tPrev, uv, shift), split(tMap, uv, shift), m);
 
-    gl_FragColor = vec4(r, g, b, uAlpha);
+    gl_FragColor = vec4(col, uAlpha);
   }
 `;
 
@@ -115,7 +126,11 @@ export async function initWebGLHover(list: HTMLElement): Promise<void> {
 
   const program = new Program(gl, {
     vertex, fragment, transparent: true,
-    uniforms: { tMap: { value: textures[0] }, uVel: { value: [0, 0] }, uAlpha: { value: 0 }, uTime: { value: 0 } },
+    uniforms: {
+      tMap: { value: textures[0] }, tPrev: { value: textures[0] },
+      uVel: { value: [0, 0] }, uAlpha: { value: 0 }, uTime: { value: 0 },
+      uProgress: { value: 1 }, uScale: { value: 1 },
+    },
   });
   const mesh = new Mesh(gl, { geometry: new Triangle(gl), program });
 
@@ -155,10 +170,24 @@ export async function initWebGLHover(list: HTMLElement): Promise<void> {
 
   list.querySelectorAll<HTMLElement>('[data-cover]').forEach((row) => {
     row.addEventListener('pointerenter', (e) => {
-      program.uniforms.tMap.value = textures[Number(row.dataset.cover)];
+      const u = program.uniforms;
+      const next = textures[Number(row.dataset.cover)];
+      const visible = looping && u.uAlpha.value > 0.05;
+      if (visible && next !== u.tMap.value) {
+        // Moving to another row while the image is on screen: wipe old → new.
+        u.tPrev.value = u.tMap.value;
+        u.tMap.value = next;
+        gsap.fromTo(u.uProgress, { value: 0 }, { value: 1, duration: 0.75, ease: 'expo.out', overwrite: true });
+      } else {
+        // First appearance: no wipe, just show this cover.
+        u.tPrev.value = u.tMap.value = next;
+        u.uProgress.value = 1;
+      }
+      // Every row entry gives the image a small "pop" (drawn at 88%, springing to 100%).
+      gsap.fromTo(u.uScale, { value: 0.88 }, { value: 1, duration: 0.9, ease: 'elastic.out(1, 0.6)', overwrite: true });
       if (!looping) { pos.x = target.x = e.clientX; pos.y = target.y = e.clientY; } // appear under cursor, no fly-in
       start();
-      gsap.to(program.uniforms.uAlpha, { value: 1, duration: 0.35, ease: 'power2.out', overwrite: true });
+      gsap.to(u.uAlpha, { value: 1, duration: 0.35, ease: 'power2.out', overwrite: true });
     });
   });
   list.addEventListener('pointerleave', () => {

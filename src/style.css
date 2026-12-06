@@ -385,13 +385,20 @@ html[lang='kk'] .portrait-img[data-avatar='kk'] {
 .projects { border-top: 1px solid var(--line); }
 .project {
   position: relative; display: block; overflow: hidden; isolation: isolate;
-  border-bottom: 1px solid var(--line);
-  transition: color 0.4s var(--ease-out);
+  transition: color 0.4s var(--ease-out), opacity 0.45s var(--ease-out);
   /* Hover/focus slides the row content right by --shift. The arrow sits inside
      that content, so it moves back by the same amount (plus a small nudge)
      and stays inside the row instead of being clipped by overflow:hidden. */
   --shift: clamp(0.75rem, 2vw, 1.75rem);
   --arrow-on: translateX(calc(-1 * var(--shift) - 0.35rem)) translateY(-0.25rem) rotate(45deg);
+}
+/* Bottom rule, drawn as a pseudo-element (not a border) so the scroll reveal can
+   "draw" it from the left: main.ts tweens --draw 0 → 1. Default 1 = always drawn
+   (reduced motion, touch, no JS). */
+.project::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: var(--line);
+  transform: scaleX(var(--draw, 1)); transform-origin: left;
 }
 /* Accent fill wipes up from the bottom — scaleY is a transform, so it's cheap. */
 .project::before {
@@ -407,14 +414,33 @@ html[lang='kk'] .portrait-img[data-avatar='kk'] {
   /* "Padding shift" on hover is done with translateX → no layout recalculation. */
   transition: transform 0.5s var(--ease-out);
 }
-.p-num { font-size: 0.8rem; color: var(--muted); transition: color 0.4s; }
+/* KINETIC TYPE: the titles are the exhibit, so they get poster size; the numbers
+   switch to the display face so 01 / 02 / 03 read as part of the typography. */
+.p-num {
+  align-self: start; padding-top: 0.35em;
+  font: 700 clamp(0.95rem, 1.6vw, 1.35rem)/1 var(--display); letter-spacing: 0.06em;
+  color: var(--muted); transition: color 0.4s;
+}
+.p-main { display: block; transform-origin: 0% 50%; transition: transform 0.6s var(--ease-out); }
 .p-title {
   display: block;
-  font: 700 clamp(1.5rem, 5.8vw, 3.75rem)/1 var(--display); text-transform: uppercase;
+  font: 700 clamp(1.75rem, 6.6vw, 5.5rem)/0.95 var(--display); text-transform: uppercase;
+  letter-spacing: -0.005em;
   overflow-wrap: anywhere;
 }
 .p-tags { display: block; margin-top: 0.6rem; font-size: 0.85rem; color: var(--muted); transition: color 0.4s; }
 .p-arrow { font-size: clamp(1.4rem, 3vw, 2.4rem); transition: transform 0.5s var(--ease-out); }
+
+/* FOCUS OF ATTENTION: the row under the mouse (or keyboard focus) fills with the
+   accent and its title grows a touch; every other row steps back (opacity).
+   Mouse only: touch screens have no hover, so nothing ever dims there.
+   :has() lets the list react to one of its rows without any JS. */
+@media (hover: hover) and (pointer: fine) {
+  .projects:has(.project:hover) .project:not(:hover) { opacity: 0.32; }
+  .motion .project:hover .p-main { transform: scale(1.025); }
+}
+.projects:has(.project:focus-visible) .project:not(:focus-visible) { opacity: 0.32; }
+.motion .project:focus-visible .p-main { transform: scale(1.025); }
 
 @media (hover: hover) {
   .project:hover::before { transform: scaleY(1); }

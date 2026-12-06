@@ -161,10 +161,67 @@ async function initMotion() {
   // download OGL + the shader code; they keep the static spotlight from CSS.
   if (matchMedia(FINE_POINTER).matches) {
     await yieldToMain();
+    setupWork();
+    await yieldToMain();
     setupSpotlight();
     await yieldToMain();
     import('./webgl-hover').then((m) => m.initWebGLHover($('.projects')));
   }
+}
+
+function setupWork() {
+  /* ---------- Selected work: the exhibit ----------
+     Mouse devices only (the caller checks FINE_POINTER). On touch the rows are simply
+     there, with no reveal and no hover effects (see style.css).
+
+     a) REVEAL. Each row opens from the bottom through clip-path (a mask, not a fade),
+        its bottom rule draws in from the left (--draw, style.css), the title rises and
+        un-skews, then number, tags and arrow follow. ScrollTrigger.batch groups the rows
+        that enter together, so they cascade with a stagger. Only clip-path / opacity and
+        transforms of elements WITHOUT a CSS transform transition are tweened (.p-inner,
+        .p-main and .p-arrow have hover transitions on transform; animating those from
+        GSAP would make the two fight). Everything is cleared at the end, so hover/focus
+        styles are back in full control. */
+  const rows = $$('.project');
+  const part = (row: HTMLElement, s: string) => row.querySelector(s);
+  gsap.set(rows, { clipPath: 'inset(100% 0% 0% 0%)', '--draw': 0 });
+  rows.forEach((row) => {
+    gsap.set(part(row, '.p-title'), { yPercent: 70, skewY: 5, transformOrigin: '0% 100%' });
+    gsap.set([part(row, '.p-num'), part(row, '.p-tags'), part(row, '.p-arrow')], { opacity: 0 });
+    gsap.set(part(row, '.p-num'), { xPercent: -60 });
+    gsap.set(part(row, '.p-tags'), { y: 14 });
+  });
+  const reveal = (row: HTMLElement, delay: number) => gsap.timeline({
+    delay, defaults: { ease: 'expo.out' },
+    onComplete: () => {
+      gsap.set(row, { clearProps: 'clipPath,--draw' });
+      gsap.set(row.querySelectorAll('.p-title, .p-num, .p-tags, .p-arrow'), { clearProps: 'transform,transformOrigin,opacity' });
+    },
+  })
+    .to(row, { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.1, ease: 'expo.inOut' })
+    .to(row, { '--draw': 1, duration: 1.2, ease: 'power3.inOut' }, 0)
+    .to(part(row, '.p-title'), { yPercent: 0, skewY: 0, duration: 1.2 }, 0.25)
+    .to(part(row, '.p-num'), { xPercent: 0, opacity: 1, duration: 0.9 }, 0.45)
+    .to(part(row, '.p-tags'), { y: 0, opacity: 1, duration: 0.9 }, 0.55)
+    .to(part(row, '.p-arrow'), { opacity: 1, duration: 0.6, ease: 'power2.out' }, 0.7);
+  ScrollTrigger.batch(rows, {
+    start: 'top 88%', once: true,
+    onEnter: (batch) => batch.forEach((row, i) => reveal(row as HTMLElement, i * 0.14)),
+  });
+
+  /* b) KINETIC SKEW. While the list is on screen, scroll speed leans the titles a little
+        (down = forward, up = back) and they straighten when scrolling stops. Velocity
+        comes from the same Lenis -> ScrollTrigger.update pipeline as everything else.
+        It skews the whole <ol> (one composited layer) rather than each title, which the
+        reveal above is tweening. quickTo reuses one tween instead of creating new ones. */
+  const list = $('.projects');
+  const skewTo = gsap.quickTo(list, 'skewY', { duration: 0.6, ease: 'power3.out' });
+  ScrollTrigger.create({
+    trigger: list, start: 'top bottom', end: 'bottom top',
+    onUpdate: (self) => skewTo(gsap.utils.clamp(-3, 3, self.getVelocity() / -400)),
+    onToggle: (self) => { if (!self.isActive) skewTo(0); },
+  });
+  ScrollTrigger.addEventListener('scrollEnd', () => skewTo(0));
 }
 
 function setupSpotlight() {
@@ -362,8 +419,9 @@ function setupScrollAnimations() {
     scrollTrigger: { trigger: '.statement', start: 'top 75%' },
   });
 
-  // Section labels + project rows: light fade-up on enter.
-  $$('.label, .project, .contact-big').forEach((el) => {
+  // Section labels + contact: light fade-up on enter.
+  // (Project rows have their own, bigger reveal on mouse devices: setupWork.)
+  $$('.label, .contact-big').forEach((el) => {
     gsap.from(el, {
       y: 24, opacity: 0, duration: 0.8, ease: 'power3.out',
       scrollTrigger: { trigger: el, start: 'top 90%' },
