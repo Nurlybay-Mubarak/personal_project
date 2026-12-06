@@ -67,7 +67,13 @@
 
   <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
 
-  <!-- INTRO LOADER: the NM monogram is drawn stroke by stroke, then the panel lifts away -->
+  <!--
+    INTRO LOADER = preloader + intro in one (main.ts → playIntro):
+    while the page loads, the NM monogram draws, the counter runs 00 → 100 and the line
+    fills, all at the pace of REAL loading; at 100 the panel lifts away and the hero enters.
+    Decorative only (aria-hidden): the page is already in the DOM underneath and focus is
+    never trapped. Shown only with .motion (no JS / reduced motion → never visible).
+  -->
   <div class="loader" aria-hidden="true">
     <svg class="loader-mark" viewBox="0 0 120 100" fill="none">
       <!-- N -->
@@ -75,6 +81,8 @@
       <!-- M -->
       <path pathLength="1" d="M68 92 V8 L90 62 L112 8 V92" />
     </svg>
+    <div class="loader-count"><span class="loader-num">00</span></div>
+    <div class="loader-bar"><span></span></div>
   </div>
 
   <header class="site-header">

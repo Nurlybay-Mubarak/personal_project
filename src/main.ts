@@ -21,6 +21,11 @@ const MOTION = document.documentElement.classList.contains('motion');
 /* A real mouse (not touch). Gates the cursor-driven extras: spotlight + WebGL hover. */
 const FINE_POINTER = '(hover: hover) and (pointer: fine)';
 
+/* Shared between the intro and smooth scroll, which are set up in different tasks:
+   Lenis may be created before or after the intro finishes, so both sides check. */
+let smooth: Lenis | null = null;
+let introDone = false;
+
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $$ = <T extends Element = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
 
@@ -285,6 +290,11 @@ function setupSmoothScroll() {
      One clock for everything: Lenis updates on GSAP's frame, and tells
      ScrollTrigger whenever the (smoothed) scroll position changes.   */
   const lenis = new Lenis({ lerp: 0.1 });
+  smooth = lenis;
+  // Created while the intro panel is still up (see initMotion): keep it paused until
+  // the intro hands the page over (playIntro → done), so wheel/touch/keys can't scroll
+  // the page under the panel. html.intro-lock blocks native scrolling at the same time.
+  if (!introDone) lenis.stop();
   lenis.on('scroll', ScrollTrigger.update);
   gsap.ticker.add((t) => lenis.raf(t * 1000));
   gsap.ticker.lagSmoothing(0);
@@ -328,10 +338,27 @@ function playIntro() {
   gsap.set('.portrait-inner img', { scale: 1.06 });
   gsap.set('.portrait', { '--halo': 0 });
 
-  gsap.timeline({ defaults: { ease: 'power3.inOut' } })
-    .to('.loader path', { strokeDashoffset: 0, duration: 1.1, stagger: 0.25 })       // draw N, then M
-    .to('.loader-mark', { scale: 0.85, opacity: 0, duration: 0.45 }, '+=0.15')
-    .to(loader, { yPercent: -100, duration: 0.9, ease: 'expo.inOut' }, '<0.1')       // panel slides up
+  /* ONE timeline for preloader + intro, in two parts:
+     0 → LOAD  "loading": NM draws, counter 00→100, progress line fills. This part is NOT
+               played by time: the ticker below scrubs it to the real loading progress.
+     LOAD → end  played normally once loading hits 100: counter + monogram leave, the
+               panel slides up, the hero enters (letters, portrait wipe, copy).
+     So the preloader hands over straight into the existing entrance: one intro, not two. */
+  const LOAD = 1.35; // length of the scrubbed part, in timeline seconds (= N + M draw)
+  const num = $('.loader-num');
+  const count = { v: 0 };
+  const tl = gsap.timeline({ paused: true, defaults: { ease: 'power3.inOut' } })
+    .to('.loader path', { strokeDashoffset: 0, duration: 1.1, stagger: 0.25 }, 0)    // draw N, then M
+    .to(count, {
+      v: 100, duration: LOAD, ease: 'none',
+      onUpdate: () => { num.textContent = String(Math.round(count.v)).padStart(2, '0'); },
+    }, 0)
+    .to('.loader-bar span', { scaleX: 1, duration: LOAD, ease: 'none' }, 0)
+    .addLabel('loaded', LOAD)
+    .to('.loader-num', { yPercent: -105, duration: 0.6, ease: 'expo.in' }, 'loaded')  // number exits up through its mask
+    .to('.loader-bar', { opacity: 0, duration: 0.3, ease: 'power1.out' }, 'loaded')
+    .to('.loader-mark', { scale: 0.85, opacity: 0, duration: 0.45 }, 'loaded+=0.1')
+    .to(loader, { yPercent: -100, duration: 0.9, ease: 'expo.inOut' }, 'loaded+=0.25') // panel slides up
     .addLabel('hero', '-=0.45')                                                      // panel half gone
     .to(chars, { yPercent: 0, rotate: 0, duration: 1.15, stagger: 0.035, ease: 'expo.out' }, 'hero')
     .to('.portrait-frame', { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.3, ease: 'expo.inOut' }, 'hero')
@@ -341,6 +368,8 @@ function playIntro() {
     .add(() => {
       loader.style.display = 'none';
       root.classList.remove('intro-lock');
+      introDone = true;
+      smooth?.start(); // scrolling back on (Lenis was stopped while the panel was up)
       // Hand the hero back to plain markup: no leftover clip layer, and the name becomes
       // one text node again (letters as separate boxes lose the font's kerning pairs).
       gsap.set('.portrait-frame', { clearProps: 'clipPath' });
@@ -352,6 +381,52 @@ function playIntro() {
         if (word != null) el.textContent = word;
       });
     });
+
+  /* ---------- Loading progress → the "loading" part of the timeline ----------
+     Real readiness = 3 equal steps: fonts ready, window load (CSS, images, scripts),
+     and the visible avatar decoded (so the hero never enters with an empty frame).
+     Guard rails:
+     - MIN: never shorter than ~1s, so the counter doesn't flash 00→100 on a warm cache
+     - MAX: hard 3s timeout, so a slow/hanging request can never keep the panel up
+     - any key press (e.g. Tab) skips straight to 100: keyboard users aren't kept waiting
+       for content that's already in the DOM under the panel
+     No extra loop: it runs on GSAP's ticker (the same frame clock as Lenis and
+     ScrollTrigger) and removes itself, and its listener, when it's done. */
+  const MIN = 1000, MAX = 3000; // ms
+  const steps = [
+    document.fonts.ready,
+    document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => addEventListener('load', r, { once: true })),
+    $<HTMLImageElement>(`.portrait-img[data-avatar="${lang}"]`).decode(),
+  ];
+  let ready = 0;
+  steps.forEach((p) => p.catch(() => { /* a failed step still counts: never block on it */ })
+    .finally(() => { ready += 1 / steps.length; }));
+
+  const ac = new AbortController();
+  let skip = false;
+  addEventListener('keydown', () => { skip = true; }, { signal: ac.signal, once: true });
+
+  const start = performance.now();
+  let shown = 0; // what the counter shows, 0..1 (eases toward the goal)
+  function drive(_time: number, deltaTime: number) {
+    const t = performance.now() - start;
+    const done = skip || t >= MAX || ready > 0.999;
+    // While waiting for the next step, creep part of the way toward it, so the number
+    // keeps moving instead of freezing on 33 or 66. It only reaches 100 when done.
+    const goal = done ? 1 : ready + (1 - ready) * 0.5 * (1 - Math.exp(-t / 900));
+    const capped = skip ? goal : Math.min(goal, t / MIN); // the minimum duration
+    shown += (capped - shown) * Math.min(1, deltaTime / 90); // frame-rate independent easing
+    if (done && capped >= 1 && shown > 0.995) {
+      gsap.ticker.remove(drive);
+      ac.abort();
+      // 100: hand over to the exit + hero entrance. seek(…, false) runs the callbacks on
+      // the way (play('loaded') alone would skip onUpdate and leave the counter on 99).
+      tl.seek('loaded', false).play();
+      return;
+    }
+    tl.time(shown * LOAD);
+  }
+  gsap.ticker.add(drive);
 }
 
 /** Split one line of the hero name into letter spans for the intro.

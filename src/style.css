@@ -157,6 +157,25 @@ html.intro-lock { overflow: clip; } /* page can't scroll while the intro plays *
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
 }
+/* Load counter 00 → 100: same display face as the headings, bottom-right.
+   overflow: hidden makes it a mask, so on exit the number slides up out of view.
+   tabular-nums keeps every digit the same width, so the number doesn't jitter. */
+.loader-count {
+  position: absolute; right: var(--gutter); bottom: calc(var(--gutter) + 0.5rem);
+  overflow: hidden;
+  font: 700 clamp(4.5rem, 18vw, 13rem)/0.85 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.loader-num { display: inline-block; will-change: transform; }
+/* Thin progress line along the bottom edge; GSAP scales the inner span 0 → 1. */
+.loader-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
+.loader-bar span {
+  display: block; height: 100%;
+  background: var(--accent);
+  transform: scaleX(0); transform-origin: 0 50%;
+}
 
 /* ===================================================================
    Header
