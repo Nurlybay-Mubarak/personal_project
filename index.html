@@ -56,6 +56,15 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 </head>
 <body>
+  <!--
+    CINEMATIC BACKGROUND (decorative, ignored by screen readers and the pointer):
+    - .spotlight : soft glow in the language colour, UNDER the content. Resting place is
+                   top-centre (pure CSS); on a mouse + .motion, main.ts makes it follow the cursor.
+    - .film      : vignette + film grain, ON TOP of everything (pointer-events: none).
+  -->
+  <div class="spotlight" aria-hidden="true"></div>
+  <div class="film" aria-hidden="true"></div>
+
   <a class="skip-link" href="#main" data-i18n="a11y.skip">Skip to content</a>
 
   <!-- INTRO LOADER: the NM monogram is drawn stroke by stroke, then the panel lifts away -->

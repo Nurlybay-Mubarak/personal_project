@@ -25,9 +25,11 @@ html { background: var(--bg); }
 /* overflow-x: clip (not hidden) prevents sideways scroll from the marquee
    without creating a scroll container that would break position:sticky. */
 html, body { overflow-x: clip; }
+/* No background on body: html already paints var(--bg), and an opaque body would
+   cover the .spotlight layer (z-index: -1 paints above html's background but below
+   in-flow block backgrounds such as body's). */
 body {
   font-family: var(--body);
-  background: var(--bg);
   color: var(--text);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -58,6 +60,81 @@ ul, ol { list-style: none; }
    Hidden = no English flash. html keeps its dark background, so the screen just stays
    dark for that moment (the same colour as the intro loader). */
 html.i18n-wait body { visibility: hidden; }
+
+/* ===================================================================
+   Cinematic background: cursor spotlight + film (vignette, grain)
+   =================================================================== */
+/* SPOTLIGHT
+   A big, soft glow in the language colour (--glow, the same token as the portrait halo,
+   so KK gold / RU red / EN blue). z-index -1: above html's background, below every
+   piece of content, the header and the WebGL hover canvas.
+   Resting place (CSS only, used with reduced motion, on touch screens and until the
+   mouse moves): top-centre. On a mouse with .motion, main.ts overwrites `transform`
+   to follow the cursor; it only ever moves via transform (composited), never by
+   repainting the gradient. Low opacity + wide falloff = atmosphere, not a flashlight;
+   the grain on top dithers the gradient, so it doesn't band. */
+.spotlight {
+  --spot: clamp(560px, 75vmax, 1200px);
+  position: fixed; left: 0; top: 0; z-index: -1;
+  width: var(--spot); height: var(--spot);
+  pointer-events: none;
+  background: radial-gradient(closest-side,
+    var(--glow) 0%,
+    color-mix(in srgb, var(--glow) 55%, transparent) 30%,
+    color-mix(in srgb, var(--glow) 18%, transparent) 62%,
+    transparent 100%);
+  opacity: 0.14;
+  transform: translate3d(calc(50vw - 50%), calc(12vh - 50%), 0);
+  will-change: transform;
+  contain: strict;
+}
+
+/* FILM: vignette (::before) + grain (::after), above everything except the skip link.
+   pointer-events: none on the layer and both pseudo-elements → never blocks a click.
+   It sits over the loader too, so the intro already has the film look. */
+.film {
+  position: fixed; inset: 0; z-index: 1500;
+  pointer-events: none; overflow: hidden;
+  contain: strict;
+}
+.film::before, .film::after { content: ''; position: absolute; pointer-events: none; }
+/* VIGNETTE: clear centre → darker corners. It covers text too, so its strength is
+   capped by contrast, not taste: the dimmest text (--muted #8b8b90 on --bg) stays
+   ≥ 4.5:1 (WCAG AA) even in the very corner, where it is darkened by 12%. */
+.film::before {
+  inset: 0;
+  background: radial-gradient(ellipse farthest-corner at 50% 50%,
+    transparent 55%, rgba(0, 0, 0, 0.06) 78%, rgba(0, 0, 0, 0.12) 100%);
+}
+/* GRAIN: monochrome SVG feTurbulence noise as an inline data-URI (no extra request,
+   no path to resolve, so base: './' is irrelevant). The browser rasterises the 160px
+   tile once and repeats it; the layer is then just a static composited texture.
+   It bleeds 64px past every edge, so the flicker below can shift it with no gap. */
+.film::after {
+  inset: -64px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") repeat;
+  background-size: 160px 160px;
+  opacity: 0.05;
+}
+/* Flicker (motion only): jump the grain to a new offset ~10 times a second.
+   steps → no in-between frames; transform only → no repaint, just compositing.
+   Not on touch screens: there it would cost battery for a barely visible effect,
+   so phones keep the static grain. Reduced motion / no .motion: the global rules at
+   the end of this file switch every animation off. */
+@keyframes grain {
+  0%   { transform: translate(0, 0); }
+  12%  { transform: translate(-28px, 18px); }
+  25%  { transform: translate(22px, -36px); }
+  37%  { transform: translate(-46px, -12px); }
+  50%  { transform: translate(38px, 30px); }
+  62%  { transform: translate(-14px, 48px); }
+  75%  { transform: translate(52px, -24px); }
+  87%  { transform: translate(-36px, -44px); }
+  100% { transform: translate(0, 0); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .motion .film::after { animation: grain 0.8s steps(1, end) infinite; will-change: transform; }
+}
 
 /* ===================================================================
    Intro loader (only exists visually when .motion is on)
@@ -189,9 +266,11 @@ html.intro-lock { overflow: clip; } /* page can't scroll while the intro plays *
   inherits: true;
   initial-value: #4da3ff;
 }
-.portrait { --glow: var(--glow-en); transition: --glow 0.6s var(--ease-out); }
-html[lang='ru'] .portrait { --glow: var(--glow-ru); }
-html[lang='kk'] .portrait { --glow: var(--glow-kk); }
+/* Set on the two elements that use it (not on html), so a language switch only
+   restyles these two during the blend instead of the whole document. */
+.portrait, .spotlight { --glow: var(--glow-en); transition: --glow 0.6s var(--ease-out); }
+html[lang='ru'] :is(.portrait, .spotlight) { --glow: var(--glow-ru); }
+html[lang='kk'] :is(.portrait, .spotlight) { --glow: var(--glow-kk); }
 .portrait::before {
   content: ''; position: absolute; z-index: -1;
   inset: -8% -6% 4% -6%; /* stops above the caption */

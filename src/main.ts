@@ -18,6 +18,8 @@ gsap.registerPlugin(ScrollTrigger);
 /* The inline script in <head> added .motion unless the user prefers reduced motion.
    Everything below that animates is behind this one flag. */
 const MOTION = document.documentElement.classList.contains('motion');
+/* A real mouse (not touch). Gates the cursor-driven extras: spotlight + WebGL hover. */
+const FINE_POINTER = '(hover: hover) and (pointer: fine)';
 
 const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const $$ = <T extends Element = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
@@ -155,11 +157,62 @@ async function initMotion() {
   setupSmoothScroll();
   await yieldToMain();
   setupScrollAnimations();
-  // Loaded on demand: phones/tablets (no hover) never download OGL + the shader code.
-  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  // Mouse-only extras. Phones/tablets (no hover) never run the cursor tracking and never
+  // download OGL + the shader code; they keep the static spotlight from CSS.
+  if (matchMedia(FINE_POINTER).matches) {
+    await yieldToMain();
+    setupSpotlight();
     await yieldToMain();
     import('./webgl-hover').then((m) => m.initWebGLHover($('.projects')));
   }
+}
+
+function setupSpotlight() {
+  /* ---------- Cursor spotlight ----------
+     The glow (.spotlight, style.css) rests at top-centre. Here it follows the mouse
+     with a little inertia: each frame it covers 8% of the remaining distance (lerp).
+     Moved with transform only → compositor work, no repaint.
+     Its own rAF loop runs only while the glow is still catching up and stops once it
+     has arrived, so a still mouse costs nothing (same idea as webgl-hover.ts). */
+  const spot = $('.spotlight');
+  const rest = () => ({ x: innerWidth / 2, y: innerHeight * 0.12 }); // = the CSS resting place
+  const pos = rest();
+  const target = { ...pos };
+  let looping = false;
+  let active = true; // false once the mouse is gone (see the media query below)
+
+  function tick() {
+    if (!active) { looping = false; return; }
+    const dx = target.x - pos.x, dy = target.y - pos.y;
+    pos.x += dx * 0.08; pos.y += dy * 0.08;
+    spot.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0) translate(-50%, -50%)`;
+    if (Math.abs(dx) + Math.abs(dy) > 0.5) requestAnimationFrame(tick);
+    else looping = false;
+  }
+  function follow(x: number, y: number) {
+    if (!active) return;
+    target.x = x; target.y = y;
+    if (!looping) { looping = true; requestAnimationFrame(tick); }
+  }
+
+  // One AbortController removes every listener at once (see the media query below).
+  const ac = new AbortController();
+  const { signal } = ac;
+  addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') follow(e.clientX, e.clientY); // a touch on a hybrid laptop doesn't drag it
+  }, { passive: true, signal });
+  // Mouse left the window → drift back to the resting place instead of freezing at the edge.
+  document.documentElement.addEventListener('pointerleave', () => { const r = rest(); follow(r.x, r.y); }, { signal });
+
+  // The mouse can go away while the page is open (tablet detached from its keyboard):
+  // stop tracking and hand the position back to CSS (the static glow).
+  const mq = matchMedia(FINE_POINTER);
+  mq.addEventListener('change', () => {
+    if (mq.matches) return;
+    active = false;               // a tick already queued exits without writing
+    ac.abort();
+    spot.style.removeProperty('transform');
+  }, { signal });
 }
 
 function setupSmoothScroll() {
