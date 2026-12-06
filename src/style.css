@@ -13,6 +13,11 @@
   --display: 'Oswald', 'Arial Narrow', Impact, sans-serif;
   --body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Hero avatar glow, one per language (see "Language avatars" below) */
+  --glow-en: #4da3ff; /* cold blue */
+  --glow-ru: #ff3b4e; /* red */
+  --glow-kk: #e8b54a; /* gold */
+  --avatar-fade: 0.55s;
 }
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -164,7 +169,30 @@ html.intro-lock { overflow: clip; } /* page can't scroll while the intro plays *
 .hero-role { color: var(--muted); margin-top: 0.5rem; font-size: 0.95rem; }
 
 /* Portrait ------------------------------------------------------- */
-.portrait { width: min(100%, 440px); justify-self: end; }
+.portrait { width: min(100%, 440px); justify-self: end; position: relative; isolation: isolate; }
+
+/* LANGUAGE GLOW
+   A soft halo behind the frame in the current language's colour.
+   --glow is registered as a <color> so the browser can interpolate it, which makes the
+   colour change a smooth 0.6s blend instead of a jump. It only repaints during the
+   switch itself; scrolling and the parallax don't touch it.
+   The halo reaches only 6–8% past the frame and html clips overflow-x,
+   so it can never cause sideways scrolling on phones. */
+@property --glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #4da3ff;
+}
+.portrait { --glow: var(--glow-en); transition: --glow 0.6s var(--ease-out); }
+html[lang='ru'] .portrait { --glow: var(--glow-ru); }
+html[lang='kk'] .portrait { --glow: var(--glow-kk); }
+.portrait::before {
+  content: ''; position: absolute; z-index: -1;
+  inset: -8% -6% 4% -6%; /* stops above the caption */
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  opacity: 0.28;
+  pointer-events: none;
+}
 @media (max-width: 859px) { .portrait { justify-self: start; width: min(100%, 360px); } }
 .portrait-frame {
   position: relative; overflow: hidden;
@@ -185,8 +213,30 @@ html.intro-lock { overflow: clip; } /* page can't scroll while the intro plays *
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: 50% 30%;
   filter: grayscale(1) contrast(1.08);
-  transition: filter 0.8s var(--ease-out);
-  will-change: filter;
+  will-change: filter, opacity;
+  /* Hidden by default; the avatar for the current language is shown below. */
+  opacity: 0; visibility: hidden; z-index: 0;
+  /* OUTGOING avatar: stays fully opaque UNDER the incoming one while it fades in,
+     then drops out in one step. Fading both at once would dip to ~50% halfway and
+     let the dark frame show through; this way the switch is a clean dissolve.
+     visibility flips at the same moment, removing it from the accessibility tree. */
+  transition:
+    filter 0.8s var(--ease-out),
+    opacity 0s linear var(--avatar-fade),
+    visibility 0s linear var(--avatar-fade);
+}
+/* LANGUAGE AVATARS
+   <html lang> is set by applyLang() in i18n.ts, the same function that swaps every
+   translated string. Keying the avatar off it means the switch needs no state of its own. */
+html[lang='en'] .portrait-img[data-avatar='en'],
+html[lang='ru'] .portrait-img[data-avatar='ru'],
+html[lang='kk'] .portrait-img[data-avatar='kk'] {
+  opacity: 1; visibility: visible;
+  z-index: 1; /* incoming avatar sits on top of the outgoing one while it fades in */
+  transition:
+    filter 0.8s var(--ease-out),
+    opacity var(--avatar-fade) var(--ease-out),
+    visibility 0s;
 }
 @media (hover: hover) {
   .portrait-frame:hover .portrait-img { filter: grayscale(0) contrast(1); }

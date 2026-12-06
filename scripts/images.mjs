@@ -1,24 +1,32 @@
-/* Generates responsive hero images from assets-src/portrait.jpg → public/img/
-   Run with: npm run images  (only needed when the source photo changes)
+/* Generates the hero avatars from assets-src/avatars/{en,ru,kk}.png → public/avatars/
+   Run with: npm run images  (only needed when a source image changes)
 
-   Widths: the photo is shown at ≤360 CSS px on phones and 440 px on desktop.
-   360/540/720/880 cover 1x–2x screens for both; 1065 = original width, for 3x phones. */
+   One avatar per language (same face, outfit matches the language):
+     en → casual (hoodie) · ru → smart-casual (blazer) · kk → national costume (shapan + borik)
+
+   Sizes: the sources are square (1024²) but the frame is 4:5 and the parallax layer is
+   112% of the frame's height, so object-fit: cover draws the square ≈ 1.4× the frame's
+   width: ≤ 504 CSS px on phones (360px frame), ≤ 616 px on desktop (440px frame).
+   480/720/1024 cover those at 1x–2x; 1024 = source width, never upscaled.
+   The PNG sources are ~1.5 MB each, so they stay out of public/ and are never shipped. */
 import sharp from 'sharp';
 import fs from 'node:fs';
 
-const SRC = 'assets-src/portrait.jpg';
-const OUT = 'public/img';
-const WIDTHS = [360, 540, 720, 880, 1065];
+const SRC = 'assets-src/avatars';
+const OUT = 'public/avatars';
+const LANGS = ['en', 'ru', 'kk'];
+const WIDTHS = [480, 720, 1024];
 fs.mkdirSync(OUT, { recursive: true });
 
-for (const w of WIDTHS) {
-  const base = sharp(SRC).resize({ width: w, withoutEnlargement: true });
-  // WebP: main format (supported by all current browsers)
-  await base.clone().webp({ quality: 78, effort: 6 }).toFile(`${OUT}/portrait-${w}.webp`);
+for (const lang of LANGS) {
+  for (const w of WIDTHS) {
+    await sharp(`${SRC}/${lang}.png`)
+      .resize({ width: w, withoutEnlargement: true })
+      .webp({ quality: 78, effort: 6 })
+      .toFile(`${OUT}/${lang}-${w}.webp`);
+  }
 }
-// One JPEG fallback for very old browsers (mozjpeg = smaller at the same quality)
-await sharp(SRC).resize({ width: 720 }).jpeg({ quality: 78, mozjpeg: true }).toFile(`${OUT}/portrait-720.jpg`);
 
-for (const f of fs.readdirSync(OUT).filter((f) => f.startsWith('portrait-'))) {
-  console.log(f.padEnd(20), (fs.statSync(`${OUT}/${f}`).size / 1024).toFixed(1), 'KB');
+for (const f of fs.readdirSync(OUT).sort()) {
+  console.log(f.padEnd(16), (fs.statSync(`${OUT}/${f}`).size / 1024).toFixed(1), 'KB');
 }

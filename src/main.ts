@@ -73,6 +73,19 @@ buildMarquee(lang);
 $('#year').textContent = String(new Date().getFullYear());
 
 /* ------------------------------------------------------------------ */
+/* Hero avatars (one outfit per language)                              */
+/* ------------------------------------------------------------------ */
+/* Which avatar is visible is pure CSS, keyed on <html lang> that applyLang() sets
+   (style.css → "Language avatars"), so there is no extra language state here.
+   All three <img> are loading="eager", so they are already downloaded. The hidden two
+   have never been painted, though, so their first switch would also have to DECODE the
+   image, which can flash an empty frame. decode() does that work up front, after the
+   page has loaded so it doesn't compete with the first paint. */
+addEventListener('load', () => {
+  $$<HTMLImageElement>('.portrait-img').forEach((img) => img.decode().catch(() => { /* broken image: nothing to warm up */ }));
+}, { once: true });
+
+/* ------------------------------------------------------------------ */
 /* About: words fade from dim → full while you scroll (scrub)          */
 /* ------------------------------------------------------------------ */
 let aboutTween: gsap.core.Tween | null = null;
