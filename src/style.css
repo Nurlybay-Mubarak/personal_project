@@ -207,12 +207,15 @@ html[lang='kk'] .portrait { --glow: var(--glow-kk); }
 .portrait-inner { position: absolute; inset: -6% 0; will-change: transform; }
 
 /* COLOUR LAYER
-   filter + will-change puts the image on its own GPU layer, so the browser
-   composites the grayscale→colour change without layout or repainting the page. */
+   The visible avatar is ALWAYS in full colour: the outfit (and its colours, e.g. the
+   burgundy/gold shapan) is the point of the per-language avatars, so it must not
+   depend on a mouse. Hover only adds a slight saturation/contrast lift as a bonus.
+   will-change puts the image on its own GPU layer, so that filter change and the
+   language crossfade are composited without repainting the page. */
 .portrait-img {
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; object-position: 50% 30%;
-  filter: grayscale(1) contrast(1.08);
+  filter: none;
   will-change: filter, opacity;
   /* Hidden by default; the avatar for the current language is shown below. */
   opacity: 0; visibility: hidden; z-index: 0;
@@ -238,12 +241,9 @@ html[lang='kk'] .portrait-img[data-avatar='kk'] {
     opacity var(--avatar-fade) var(--ease-out),
     visibility 0s;
 }
+/* Hover bonus (mouse only; touch screens simply keep the full-colour default). */
 @media (hover: hover) {
-  .portrait-frame:hover .portrait-img { filter: grayscale(0) contrast(1); }
-}
-/* Touch screens can't hover, so they see the colour photo instead of being stuck in gray. */
-@media (hover: none) {
-  .portrait-img { filter: none; }
+  .portrait-frame:hover .portrait-img { filter: saturate(1.12) contrast(1.04); }
 }
 /* Accent corner marks */
 .portrait-frame::before, .portrait-frame::after {

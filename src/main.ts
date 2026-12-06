@@ -215,7 +215,7 @@ function setupScrollAnimations() {
      PARALLAX = % of the layer's own height. The layer is 112% of the frame, so
      ±4.5 → ±5% of the frame ≈ 10% total travel. Keep it ≤ ±5.3, or the bleed
      set in CSS (inset: -6%) runs out and an edge shows.
-     Only transform is animated; the grayscale→colour hover is pure CSS (style.css). */
+     Only transform is animated; the colour hover lift is pure CSS (style.css). */
   const PARALLAX = 4.5;
   gsap.fromTo('.portrait-inner', { yPercent: -PARALLAX }, {
     yPercent: PARALLAX, ease: 'none',  // 'none' = speed matches the scroll exactly
