@@ -12,10 +12,45 @@
     reduced motion. Every "hidden before animating" style in CSS is scoped to
     .motion, so without JS or with reduced motion everything is simply visible.
   -->
+  <!--
+    Language gate (same script, also before first paint):
+    picks the language with the same rule as initialLang() in src/i18n.ts
+    (saved choice → browser language → en; keep the two in sync) and sets <html lang>
+    right away, so the CSS shows the right avatar and glow on the very first frame.
+    For kk/ru the page is held invisible (.i18n-wait) until applyLang() has swapped
+    the English text, so nobody sees English flash first. Fail-safe: the class is
+    dropped after 3s even if the module script never runs.
+    It also preloads the avatar that will actually be visible with high priority;
+    imagesrcset/imagesizes must match that <img>'s srcset/sizes exactly, or the
+    browser downloads a second copy.
+  -->
   <script>
-    // ?motion=off forces the reduced-motion version — handy for testing it without changing OS settings.
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !/[?&]motion=off\b/.test(location.search))
-      document.documentElement.classList.add('motion');
+    (function () {
+      var root = document.documentElement;
+      // ?motion=off forces the reduced-motion version — handy for testing it without changing OS settings.
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !/[?&]motion=off\b/.test(location.search))
+        root.classList.add('motion');
+
+      var LANGS = ['kk', 'ru', 'en'], lang = null;
+      try { lang = localStorage.getItem('lang'); } catch (e) { /* private mode */ }
+      if (LANGS.indexOf(lang) < 0) {
+        lang = (navigator.language || 'en').slice(0, 2);
+        if (LANGS.indexOf(lang) < 0) lang = 'en';
+      }
+      root.lang = lang;
+      if (lang !== 'en') {
+        root.classList.add('i18n-wait');
+        setTimeout(function () { root.classList.remove('i18n-wait'); }, 3000);
+      }
+
+      var link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.setAttribute('imagesrcset', ['480', '720', '1024'].map(function (w) { return 'avatars/' + lang + '-' + w + '.webp ' + w + 'w'; }).join(', '));
+      link.setAttribute('imagesizes', '(max-width: 859px) min(calc((100vw - 32px) * 1.4), 504px), min(49vw, 616px)');
+      link.setAttribute('fetchpriority', 'high');
+      document.head.appendChild(link);
+    })();
   </script>
   <!-- Fonts are self-hosted (see main.ts), so there's no render-blocking request to another server. -->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -85,28 +120,32 @@
                 - srcset/sizes: the square image is drawn ≈1.4× the frame's width (4:5 frame +
                   12% parallax bleed, object-fit: cover), so sizes = frame width × 1.4.
                 - width/height: 1:1, reserves the space (no layout shift).
-                - All three are loading="eager", so they are downloaded up front and the first
-                  switch has nothing to wait for (main.ts also decodes them in advance).
-                  Only EN (the default) gets fetchpriority="high"; the others must not
-                  compete with it for the first paint.
+                - Loading: the inline script in <head> preloads the avatar for the visitor's
+                  language with fetchpriority=high (it may not be EN). Chrome's preload
+                  scanner reads these tags BEFORE that script runs, so RU/KK are
+                  loading="lazy": otherwise the scanner would fetch all three at once and
+                  the preload could not raise the priority of the one actually shown.
+                  They sit in the viewport, so "lazy" still loads them right after the first
+                  layout, and the first switch has nothing to wait for (main.ts also decodes
+                  them in advance). EN stays eager: it is the no-JS fallback.
               -->
               <img class="portrait-img" data-avatar="en"
                 srcset="/avatars/en-480.webp 480w, /avatars/en-720.webp 720w, /avatars/en-1024.webp 1024w"
                 sizes="(max-width: 859px) min(calc((100vw - 32px) * 1.4), 504px), min(49vw, 616px)"
                 src="/avatars/en-720.webp" width="1024" height="1024"
-                loading="eager" fetchpriority="high" decoding="async"
+                loading="eager" decoding="async"
                 data-i18n-alt="hero.avatar_en" alt="Nurlybay Mubarak in a black hoodie" />
               <img class="portrait-img" data-avatar="ru"
                 srcset="/avatars/ru-480.webp 480w, /avatars/ru-720.webp 720w, /avatars/ru-1024.webp 1024w"
                 sizes="(max-width: 859px) min(calc((100vw - 32px) * 1.4), 504px), min(49vw, 616px)"
                 src="/avatars/ru-720.webp" width="1024" height="1024"
-                loading="eager" fetchpriority="low" decoding="async"
+                loading="lazy" decoding="async"
                 data-i18n-alt="hero.avatar_ru" alt="Nurlybay Mubarak in a navy blazer and a white shirt" />
               <img class="portrait-img" data-avatar="kk"
                 srcset="/avatars/kk-480.webp 480w, /avatars/kk-720.webp 720w, /avatars/kk-1024.webp 1024w"
                 sizes="(max-width: 859px) min(calc((100vw - 32px) * 1.4), 504px), min(49vw, 616px)"
                 src="/avatars/kk-720.webp" width="1024" height="1024"
-                loading="eager" fetchpriority="low" decoding="async"
+                loading="lazy" decoding="async"
                 data-i18n-alt="hero.avatar_kk" alt="Nurlybay Mubarak in Kazakh national dress: a burgundy shapan embroidered in gold and a fur-trimmed borik" />
             </div>
           </div>

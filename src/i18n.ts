@@ -103,7 +103,9 @@ export const I18N: Record<Lang, Dict> = {
 
 const STORAGE_KEY = 'lang';
 
-/** Saved choice → browser language → English. */
+/** Saved choice → browser language → English.
+    The inline script in index.html <head> repeats this rule to set <html lang> before
+    the first paint: change one, change the other. */
 export function initialLang(): Lang {
   let saved: string | null = null;
   try { saved = localStorage.getItem(STORAGE_KEY); } catch { /* private mode */ }
@@ -133,4 +135,6 @@ export function applyLang(lang: Lang): void {
     b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
   });
   try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* ignore */ }
+  // Text is in the right language now → reveal the page (see .i18n-wait in style.css).
+  document.documentElement.classList.remove('i18n-wait');
 }

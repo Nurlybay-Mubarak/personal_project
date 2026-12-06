@@ -53,6 +53,12 @@ ul, ol { list-style: none; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
 [tabindex="-1"]:focus { outline: none; }
 
+/* Language gate: the inline script in <head> adds .i18n-wait for kk/ru visitors, and
+   applyLang() (i18n.ts) removes it once the English markup text has been replaced.
+   Hidden = no English flash. html keeps its dark background, so the screen just stays
+   dark for that moment (the same colour as the intro loader). */
+html.i18n-wait body { visibility: hidden; }
+
 /* ===================================================================
    Intro loader (only exists visually when .motion is on)
    =================================================================== */
