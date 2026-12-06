@@ -178,6 +178,9 @@ async function initMotion() {
     await yieldToMain();
     setupSpotlight();
     await yieldToMain();
+    // Custom cursor + magnetic links (own chunk, same gate as the WebGL hover).
+    import('./cursor').then((m) => m.initCursor());
+    await yieldToMain();
     import('./webgl-hover').then((m) => m.initWebGLHover($('.projects')));
   }
 }

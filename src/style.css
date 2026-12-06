@@ -576,6 +576,56 @@ html[lang='kk'] .portrait-img[data-avatar='kk'] {
 }
 
 /* ===================================================================
+   Custom cursor + magnets (src/cursor.ts)
+   Everything here is keyed on .has-cursor, which cursor.ts sets only with
+   .motion + a real mouse. Touch, reduced motion and no-JS never get it, so
+   they keep the native cursor and none of these rules apply.
+   =================================================================== */
+/* Native cursor off only while ours is running. */
+html.has-cursor, html.has-cursor * { cursor: none; }
+/* The instructor dialog opens with showModal(), i.e. in the browser's top layer,
+   ABOVE any z-index: our cursor would be hidden behind it. While it is open,
+   hand the pointer back to the system and hide ours. */
+html.has-cursor dialog[open], html.has-cursor dialog[open] * { cursor: auto; }
+html.has-cursor dialog[open] :is(a, button) { cursor: pointer; }
+html.has-cursor:has(dialog[open]) :is(.cursor-dot, .cursor-ring) { visibility: hidden; }
+
+/* Wrappers: GSAP moves them (x/y). The inner span is what the states scale,
+   so the two transforms never overwrite each other. */
+.cursor-dot, .cursor-ring {
+  position: fixed; top: 0; left: 0;
+  z-index: 1600; /* above the film grain (1500) and the intro panel (1000) */
+  pointer-events: none;
+  opacity: 0; transition: opacity 0.3s;
+  will-change: transform;
+}
+html.cursor-in :is(.cursor-dot, .cursor-ring) { opacity: 1; }
+.cursor-dot span, .cursor-ring span {
+  display: block; width: 100%; height: 100%; border-radius: 50%;
+  transition: transform 0.45s var(--ease-out), opacity 0.3s, background-color 0.3s, border-color 0.3s;
+}
+/* Dot: difference blend keeps it visible on dark, light and lime (the WebGL covers). */
+.cursor-dot { width: 6px; height: 6px; mix-blend-mode: difference; }
+.cursor-dot span { background: var(--accent); }
+.cursor-ring { width: 38px; height: 38px; }
+.cursor-ring span { border: 1px solid rgba(242, 241, 236, 0.5); }
+
+/* hover: over a link or button → ring grows and takes the accent, dot steps aside */
+.cursor-ring[data-state='hover'] span { transform: scale(1.6); border-color: var(--accent); background: rgba(198, 255, 58, 0.08); }
+.cursor-dot[data-state='hover'] span { transform: scale(0); }
+/* media: over the Work list the WebGL image is the cursor (webgl-hover.ts),
+   so the ring gets out of its way and only the precise dot stays, a bit larger. */
+.cursor-ring[data-state='media'] span { transform: scale(0.4); opacity: 0; }
+.cursor-dot[data-state='media'] span { transform: scale(1.6); }
+/* press feedback */
+.cursor-ring.is-press span { transform: scale(0.8); }
+.cursor-ring.is-press[data-state='hover'] span { transform: scale(1.35); }
+
+/* Magnets: transforms don't apply to inline boxes, so the nav links become inline-block
+   (they sit alone in their <li>, so the layout doesn't change). */
+html.has-cursor .nav-links a { display: inline-block; }
+
+/* ===================================================================
    Reduced motion: belt and braces — no CSS transitions either.
    (JS animations are never created in this mode; see main.ts.)
    =================================================================== */
