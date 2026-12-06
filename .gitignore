@@ -3,3 +3,6 @@ node_modules
 dist
 .env*
 assets-src
+launch.json
+# Instructor config with the password hash and private data: uploaded by hand, never committed
+private/

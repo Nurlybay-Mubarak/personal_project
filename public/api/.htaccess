@@ -1,0 +1,7 @@
+# Instructor API folder (Apache, InfinityFree).
+# No directory listings, and the config file is never served even if it is
+# placed here instead of outside htdocs (it is PHP that prints nothing anyway).
+Options -Indexes
+<Files "instructor-config.php">
+  Require all denied
+</Files>

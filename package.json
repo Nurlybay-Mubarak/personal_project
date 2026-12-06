@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && tsc --noEmit -p api && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "images": "node scripts/images.mjs",
     "instructor-password": "node scripts/instructor-password.mjs"

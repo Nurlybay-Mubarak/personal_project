@@ -1,5 +1,5 @@
 /* =====================================================================
-   Instructor access — the browser side (the check itself is in api/instructor.ts)
+   Instructor access — the browser side (the check itself is in public/api/instructor.php)
    ---------------------------------------------------------------------
    Loaded on demand (main.ts imports it on the first click), so visitors who never
    open it never download it. Nothing private is in this file or anywhere in the
@@ -51,7 +51,8 @@ form.addEventListener('submit', async (e) => {
   submit.disabled = true;
   submit.textContent = t('instr.loading');
   try {
-    const res = await fetch('/api/instructor', {
+    // Relative, like the rest of the build (vite base './'), so it also works from a sub-folder.
+    const res = await fetch('api/instructor.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ login: fd.get('login'), password: fd.get('password') }),
