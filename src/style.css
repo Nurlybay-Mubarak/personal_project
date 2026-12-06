@@ -1,0 +1,346 @@
+/* ===================================================================
+   Tokens
+   =================================================================== */
+:root {
+  --bg: #0a0a0b;
+  --bg-2: #121214;
+  --text: #f2f1ec;
+  --muted: #8b8b90;
+  --line: rgba(242, 241, 236, 0.12);
+  --accent: #c6ff3a;
+  --gutter: clamp(1rem, 4vw, 3rem);
+  --maxw: 1400px;
+  --display: 'Oswald', 'Arial Narrow', Impact, sans-serif;
+  --body: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); }
+/* overflow-x: clip (not hidden) prevents sideways scroll from the marquee
+   without creating a scroll container that would break position:sticky. */
+html, body { overflow-x: clip; }
+body {
+  font-family: var(--body);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; }
+ul, ol { list-style: none; }
+::selection { background: var(--accent); color: var(--bg); }
+
+/* ===================================================================
+   Accessibility helpers
+   =================================================================== */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.skip-link {
+  position: fixed; left: 1rem; top: -4rem; z-index: 2000;
+  background: var(--accent); color: var(--bg); font-weight: 600;
+  padding: 0.6rem 1rem; border-radius: 6px;
+}
+.skip-link:focus { top: 1rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+
+/* ===================================================================
+   Intro loader (only exists visually when .motion is on)
+   =================================================================== */
+.loader { display: none; }
+html.intro-lock { overflow: clip; } /* page can't scroll while the intro plays */
+.motion .loader {
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; place-items: center;
+  background: var(--bg);
+  will-change: transform;
+}
+.loader-mark { width: clamp(96px, 18vw, 170px); overflow: visible; }
+.loader-mark path {
+  stroke: var(--accent);
+  stroke-width: 7;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  /* pathLength="1" in the HTML → 1 = the whole stroke. Start fully "undrawn". */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+/* ===================================================================
+   Header
+   =================================================================== */
+.site-header {
+  position: fixed; inset: 0 0 auto; z-index: 100;
+  background: linear-gradient(var(--bg) 0%, rgba(10, 10, 11, 0.7) 60%, transparent);
+}
+.nav {
+  max-width: var(--maxw); margin: 0 auto;
+  display: flex; align-items: center; gap: 1.5rem;
+  padding: 1rem var(--gutter);
+}
+.brand {
+  font-family: var(--display); font-weight: 700; font-size: 1.35rem; letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.nav-links { display: flex; gap: 1.75rem; margin-left: auto; }
+.nav-links a {
+  font-size: 0.82rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted);
+  transition: color 0.2s;
+}
+.nav-links a:hover { color: var(--text); }
+.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.lang-btn {
+  font: 600 0.75rem/1 var(--body); letter-spacing: 0.08em;
+  min-width: 40px; min-height: 32px; padding: 0 0.6rem;
+  color: var(--muted); background: none; border: 0; border-radius: 999px; cursor: pointer;
+  transition: color 0.2s, background-color 0.2s;
+}
+.lang-btn:hover { color: var(--text); }
+.lang-btn[aria-pressed='true'] { background: var(--accent); color: var(--bg); }
+@media (max-width: 640px) {
+  .nav-links { display: none; }
+  .lang { margin-left: auto; }
+}
+/* Touch screens: every tap target at least 44×44px (WCAG 2.5.5). */
+@media (pointer: coarse) {
+  .brand { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; }
+  .lang-btn { min-width: 44px; min-height: 44px; }
+}
+
+/* ===================================================================
+   Shared type
+   =================================================================== */
+.section, .hero { max-width: var(--maxw); margin: 0 auto; padding-inline: var(--gutter); }
+.section { padding-block: clamp(5rem, 12vw, 10rem); }
+.label {
+  display: flex; align-items: center; gap: 0.6rem;
+  font: 500 0.78rem/1 var(--body); text-transform: uppercase; letter-spacing: 0.16em; color: var(--muted);
+  margin-bottom: clamp(1.5rem, 4vw, 3rem);
+}
+.label::before { content: ''; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; }
+.accent { color: var(--accent); }
+
+/* Masked line: the outer .line clips, the inner span is what moves. */
+.line { display: block; overflow: hidden; padding-bottom: 0.06em; }
+.line > span { display: inline-block; }
+
+/* ===================================================================
+   Hero
+   =================================================================== */
+.hero {
+  min-height: 100svh;
+  display: flex; align-items: flex-end;
+  padding-top: 6.5rem; padding-bottom: clamp(2.5rem, 6vw, 5rem);
+}
+.hero-grid {
+  width: 100%;
+  display: grid; gap: clamp(2rem, 5vw, 4rem);
+  grid-template-columns: 1fr;
+  align-items: end;
+}
+@media (min-width: 860px) {
+  .hero-grid { grid-template-columns: 1.5fr 1fr; }
+}
+.eyebrow {
+  font: 500 0.78rem/1.4 var(--body); text-transform: uppercase; letter-spacing: 0.16em;
+  color: var(--accent); margin-bottom: 1.25rem;
+}
+.hero-title {
+  font-family: var(--display); font-weight: 700; text-transform: uppercase;
+  font-size: clamp(3.2rem, 10.5vw, 9.5rem);
+  line-height: 0.9; letter-spacing: -0.005em;
+}
+/* Phones/tablets (single column): the headline gets the full width, so it can grow.
+   The longest word ("НУРЛЫБАЙ") is ~4.85em wide; 17.5vw keeps it inside the
+   column from 320px (56px type, 272 of 288px) to 859px (120px cap). */
+@media (max-width: 859px) {
+  .hero-title { font-size: clamp(2.75rem, 17.5vw, 7.5rem); }
+}
+.hero-tagline { font-size: clamp(1.05rem, 2vw, 1.4rem); max-width: 32ch; margin-top: 1.75rem; }
+.hero-role { color: var(--muted); margin-top: 0.5rem; font-size: 0.95rem; }
+
+/* Portrait ------------------------------------------------------- */
+.portrait { width: min(100%, 440px); justify-self: end; }
+@media (max-width: 859px) { .portrait { justify-self: start; width: min(100%, 360px); } }
+.portrait-frame {
+  position: relative; overflow: hidden;
+  aspect-ratio: 4 / 5;
+  border-radius: 4px;
+  background: var(--bg-2);
+}
+/* PARALLAX LAYER
+   The layer bleeds 6% past the frame top and bottom (inset: -6% 0), so it is
+   112% of the frame's height. main.ts moves it ±4.5% of its own height
+   = ±5% of the frame ≈ 10% total travel, which stays inside the 6% bleed → no gaps. */
+.portrait-inner { position: absolute; inset: -6% 0; will-change: transform; }
+
+/* COLOUR LAYER
+   filter + will-change puts the image on its own GPU layer, so the browser
+   composites the grayscale→colour change without layout or repainting the page. */
+.portrait-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 30%;
+  filter: grayscale(1) contrast(1.08);
+  transition: filter 0.8s var(--ease-out);
+  will-change: filter;
+}
+@media (hover: hover) {
+  .portrait-frame:hover .portrait-img { filter: grayscale(0) contrast(1); }
+}
+/* Touch screens can't hover, so they see the colour photo instead of being stuck in gray. */
+@media (hover: none) {
+  .portrait-img { filter: none; }
+}
+/* Accent corner marks */
+.portrait-frame::before, .portrait-frame::after {
+  content: ''; position: absolute; z-index: 2; width: 22px; height: 22px; border: 2px solid var(--accent);
+}
+.portrait-frame::before { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+.portrait-frame::after { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+.portrait-cap {
+  margin-top: 0.75rem; font-size: 0.72rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted);
+}
+
+/* ===================================================================
+   Marquee
+   =================================================================== */
+.marquee {
+  overflow: hidden;
+  border-block: 1px solid var(--line);
+  padding-block: clamp(0.9rem, 2vw, 1.4rem);
+}
+.marquee-track { display: flex; width: max-content; will-change: transform; }
+.marquee-group { display: flex; }
+.marquee-item {
+  font: 700 clamp(2rem, 6vw, 4.5rem)/1 var(--display); text-transform: uppercase;
+  white-space: nowrap; padding-right: 0.6em;
+}
+.marquee-item::after { content: '✦'; color: var(--accent); margin-left: 0.6em; font-size: 0.5em; vertical-align: middle; }
+.marquee-item:nth-child(even) { color: transparent; -webkit-text-stroke: 1px var(--text); }
+
+/* ===================================================================
+   About
+   =================================================================== */
+.about-text {
+  font-size: clamp(1.45rem, 3.4vw, 2.9rem); line-height: 1.22; font-weight: 500;
+  max-width: 30ch; letter-spacing: -0.01em;
+}
+.about-cols {
+  display: grid; gap: 2.5rem; margin-top: clamp(3rem, 7vw, 5rem);
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+.about-cols .label { margin-bottom: 1rem; }
+.plain li { padding: 0.75rem 0; border-top: 1px solid var(--line); }
+
+/* ===================================================================
+   Selected work
+   =================================================================== */
+.projects { border-top: 1px solid var(--line); }
+.project {
+  position: relative; display: block; overflow: hidden; isolation: isolate;
+  border-bottom: 1px solid var(--line);
+  transition: color 0.4s var(--ease-out);
+  /* Hover/focus slides the row content right by --shift. The arrow sits inside
+     that content, so it moves back by the same amount (plus a small nudge)
+     and stays inside the row instead of being clipped by overflow:hidden. */
+  --shift: clamp(0.75rem, 2vw, 1.75rem);
+  --arrow-on: translateX(calc(-1 * var(--shift) - 0.35rem)) translateY(-0.25rem) rotate(45deg);
+}
+/* Accent fill wipes up from the bottom — scaleY is a transform, so it's cheap. */
+.project::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: var(--accent);
+  transform: scaleY(0); transform-origin: bottom;
+  transition: transform 0.5s var(--ease-out);
+}
+.p-inner {
+  display: grid; grid-template-columns: auto 1fr auto; gap: clamp(0.75rem, 3vw, 2.5rem);
+  align-items: center;
+  padding: clamp(1.5rem, 3.5vw, 2.75rem) 0.25rem;
+  /* "Padding shift" on hover is done with translateX → no layout recalculation. */
+  transition: transform 0.5s var(--ease-out);
+}
+.p-num { font-size: 0.8rem; color: var(--muted); transition: color 0.4s; }
+.p-title {
+  display: block;
+  font: 700 clamp(1.5rem, 5.8vw, 3.75rem)/1 var(--display); text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.p-tags { display: block; margin-top: 0.6rem; font-size: 0.85rem; color: var(--muted); transition: color 0.4s; }
+.p-arrow { font-size: clamp(1.4rem, 3vw, 2.4rem); transition: transform 0.5s var(--ease-out); }
+
+@media (hover: hover) {
+  .project:hover::before { transform: scaleY(1); }
+  .project:hover { color: var(--bg); }
+  .project:hover .p-num, .project:hover .p-tags { color: rgba(10, 10, 11, 0.65); }
+  .project:hover .p-inner { transform: translateX(var(--shift)); }
+  .project:hover .p-arrow { transform: var(--arrow-on); }
+}
+/* Keyboard users get the same treatment as mouse hover.
+   The row fills with lime, so a lime outline would vanish → use a dark inset ring. */
+.project:focus-visible { outline: 2px solid var(--bg); outline-offset: -6px; }
+.project:focus-visible::before { transform: scaleY(1); }
+.project:focus-visible { color: var(--bg); }
+.project:focus-visible .p-num, .project:focus-visible .p-tags { color: rgba(10, 10, 11, 0.65); }
+.project:focus-visible .p-inner { transform: translateX(var(--shift)); }
+.project:focus-visible .p-arrow { transform: var(--arrow-on); }
+
+/* Floating WebGL canvas (created by webgl-hover.ts) */
+.hover-canvas {
+  position: fixed; top: 0; left: 0; z-index: 50;
+  pointer-events: none; visibility: hidden;
+  will-change: transform;
+}
+
+/* ===================================================================
+   Statement
+   =================================================================== */
+.statement-text {
+  /* longest word "SOMETHING" ≈ 5.4em → 13vw fits every width from 320px up */
+  font: 700 clamp(2.5rem, 13vw, 8rem)/0.95 var(--display); text-transform: uppercase;
+  letter-spacing: -0.005em;
+}
+
+/* ===================================================================
+   Contact + footer
+   =================================================================== */
+.contact-big { font: 700 clamp(1.7rem, 7vw, 6rem)/1 var(--display); max-width: none; overflow-wrap: anywhere; }
+.contact-big a { position: relative; display: inline-block; padding-block: 0.35em; } /* ≥44px tap height at 320px */
+.contact-big a::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0.27em; height: 0.06em;
+  background: var(--accent); transform: scaleX(0); transform-origin: right;
+  transition: transform 0.5s var(--ease-out);
+}
+.contact-big a:hover { color: var(--accent); }
+.contact-big a:hover::after, .contact-big a:focus-visible::after { transform: scaleX(1); transform-origin: left; }
+.contact-sub { color: var(--muted); margin: 1.5rem 0 2rem; font-size: 1.05rem; }
+.pill {
+  display: inline-block; padding: 0.85rem 1.4rem; border: 1px solid var(--line); border-radius: 999px;
+  font-weight: 500; transition: border-color 0.3s, color 0.3s;
+}
+.pill:hover { border-color: var(--accent); color: var(--accent); }
+
+.site-footer {
+  max-width: var(--maxw); margin: 0 auto;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem;
+  padding: 2rem var(--gutter); border-top: 1px solid var(--line);
+  font-size: 0.85rem; color: var(--muted);
+}
+.site-footer a { display: inline-block; padding-block: 0.75rem; margin-block: -0.75rem; } /* 44px tap height, same visual spacing */
+.site-footer a:hover { color: var(--accent); }
+
+/* ===================================================================
+   Reduced motion: belt and braces — no CSS transitions either.
+   (JS animations are never created in this mode; see main.ts.)
+   =================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+/* Same rule keyed on the class, so ?motion=off (and no-JS) behave exactly like the OS setting. */
+html:not(.motion) *, html:not(.motion) *::before, html:not(.motion) *::after {
+  transition: none !important; animation: none !important;
+}

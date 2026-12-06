@@ -1,0 +1,257 @@
+/* Self-hosted fonts (@fontsource): bundled with the site, so no extra connection to
+   Google and no render-blocking third-party CSS. Each file declares unicode-range
+   per subset (latin, cyrillic, cyrillic-ext…), so a visitor only downloads the
+   subsets the current language actually uses. Only the weights in use are imported. */
+import '@fontsource/oswald/700.css';
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/600.css';
+import './style.css';
+import 'lenis/dist/lenis.css';
+import Lenis from 'lenis';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { applyLang, initialLang, MARQUEE, type Lang } from './i18n';
+
+gsap.registerPlugin(ScrollTrigger);
+
+/* The inline script in <head> added .motion unless the user prefers reduced motion.
+   Everything below that animates is behind this one flag. */
+const MOTION = document.documentElement.classList.contains('motion');
+
+const $ = <T extends Element = HTMLElement>(s: string) => document.querySelector<T>(s)!;
+const $$ = <T extends Element = HTMLElement>(s: string) => [...document.querySelectorAll<T>(s)];
+
+/* ------------------------------------------------------------------ */
+/* Content that depends on language                                    */
+/* ------------------------------------------------------------------ */
+let lang: Lang = initialLang();
+
+/** Marquee = two identical groups side by side. Moving the track by -50%
+    lands group 2 exactly where group 1 started → a seamless loop. */
+function buildMarquee(l: Lang) {
+  const track = $('.marquee-track');
+  const words = [...MARQUEE[l], ...MARQUEE[l]]; // doubled so one group is wider than any screen
+  const group = () => {
+    const g = document.createElement('div');
+    g.className = 'marquee-group';
+    words.forEach((w) => {
+      const s = document.createElement('span');
+      s.className = 'marquee-item';
+      s.textContent = w;
+      g.appendChild(s);
+    });
+    return g;
+  };
+  track.replaceChildren(group(), group());
+}
+
+/** Split a paragraph into word spans for the scroll "read-along" effect.
+    Screen readers get one clean sentence from .sr-only; the spans are aria-hidden
+    so they aren't announced word-by-word. */
+function splitWords(el: HTMLElement): HTMLElement[] {
+  const text = el.textContent ?? '';
+  const sr = document.createElement('span');
+  sr.className = 'sr-only';
+  sr.textContent = text;
+  const visual = document.createElement('span');
+  visual.setAttribute('aria-hidden', 'true');
+  const words = text.split(/\s+/).filter(Boolean).map((w, i) => {
+    const s = document.createElement('span');
+    s.className = 'word';
+    s.textContent = w;
+    if (i) visual.append(' ');
+    visual.append(s);
+    return s;
+  });
+  el.replaceChildren(sr, visual);
+  return words;
+}
+
+applyLang(lang);
+buildMarquee(lang);
+$('#year').textContent = String(new Date().getFullYear());
+
+/* ------------------------------------------------------------------ */
+/* About: words fade from dim → full while you scroll (scrub)          */
+/* ------------------------------------------------------------------ */
+let aboutTween: gsap.core.Tween | null = null;
+function buildAboutReveal() {
+  if (!MOTION) return;
+  aboutTween?.scrollTrigger?.kill();
+  aboutTween?.kill();
+  const el = $('[data-split]');
+  const words = splitWords(el);
+  aboutTween = gsap.fromTo(words,
+    // Start at 0.5, not lower: #f2f1ec at 50% over #0a0a0b ≈ 4.9:1 contrast, which still
+    // passes WCAG AA (4.5:1), so words not reached yet are dim but still readable.
+    { opacity: 0.5 },
+    {
+      opacity: 1,
+      ease: 'none',
+      stagger: 0.1,            // each word starts a bit after the previous → a "reading" wave
+      scrollTrigger: {
+        trigger: el,
+        start: 'top 80%',      // when the paragraph's top hits 80% down the viewport…
+        end: 'bottom 45%',     // …until its bottom reaches 45%
+        scrub: 0.6,            // tie progress to scroll, with 0.6s of smoothing
+      },
+    });
+}
+
+/* ------------------------------------------------------------------ */
+/* Language switch                                                     */
+/* ------------------------------------------------------------------ */
+$$<HTMLButtonElement>('.lang-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.lang as Lang;
+    if (next === lang) return;
+    lang = next;
+    // Hero/statement lines keep their GSAP transforms: we only swap the text inside the span.
+    applyLang(lang);
+    buildMarquee(lang);
+    buildAboutReveal();          // text changed → re-split words and rebuild that trigger
+    if (MOTION) ScrollTrigger.refresh(); // heights changed → recalc all start/end positions
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Everything below is motion-only. Reduced motion stops here, with    */
+/* all content already visible and the full-colour photo shown.        */
+/* ------------------------------------------------------------------ */
+if (MOTION) initMotion();
+
+/* If the user flips "reduce motion" in their OS while the page is open,
+   reload so the page rebuilds in the right mode (with or without animations).
+   Cheaper and safer than trying to tear down every tween, trigger and WebGL context. */
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => location.reload());
+
+/* Give the browser a chance to paint / handle input between chunks of setup work.
+   Each chunk then runs as its own short task instead of one long blocking one. */
+const yieldToMain = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/* Startup is split into small tasks (this is what keeps Total Blocking Time low):
+   task 1: the intro, the only thing visible at first, set up immediately
+   task 2: smooth scroll (Lenis measures the page → layout work)
+   task 3: scroll animations (each ScrollTrigger measures its element → layout work)
+   Tasks 2–3 run while the loader still covers the screen, so nobody sees the difference. */
+async function initMotion() {
+  playIntro();
+  await new Promise(requestAnimationFrame); // let the first frame (the loader) paint
+  await yieldToMain();
+  setupSmoothScroll();
+  await yieldToMain();
+  setupScrollAnimations();
+  // Loaded on demand: phones/tablets (no hover) never download OGL + the shader code.
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    await yieldToMain();
+    import('./webgl-hover').then((m) => m.initWebGLHover($('.projects')));
+  }
+}
+
+function setupSmoothScroll() {
+  /* ---------- Smooth scroll (Lenis) driven by GSAP's ticker ----------
+     One clock for everything: Lenis updates on GSAP's frame, and tells
+     ScrollTrigger whenever the (smoothed) scroll position changes.   */
+  const lenis = new Lenis({ lerp: 0.1 });
+  lenis.on('scroll', ScrollTrigger.update);
+  gsap.ticker.add((t) => lenis.raf(t * 1000));
+  gsap.ticker.lagSmoothing(0);
+
+  // In-page links: smooth-scroll, then move keyboard focus to the target (a11y).
+  $$<HTMLAnchorElement>('a[href^="#"]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      const id = a.getAttribute('href')!;
+      const target = id === '#' ? null : document.querySelector<HTMLElement>(id);
+      if (!target) return;
+      e.preventDefault();
+      lenis.scrollTo(target, { offset: id === '#top' ? 0 : -80 });
+      target.setAttribute('tabindex', '-1');
+      target.focus({ preventScroll: true });
+    });
+  });
+}
+
+function playIntro() {
+  /* ---------- 1) Intro: draw the NM monogram, lift the panel, reveal hero ----------
+     The SVG paths use pathLength="1", so dasharray = 1 and dashoffset 1 → 0
+     draws the whole stroke regardless of the path's real length.        */
+  const root = document.documentElement;
+  root.classList.add('intro-lock'); // no scrolling during the intro (CSS: overflow: clip)
+  const loader = $('.loader');
+
+  // Hide hero pieces up-front (the loader covers the screen, so no flash).
+  gsap.set('.hero-title .line > span', { yPercent: 110 });   // below its mask
+  gsap.set('.fade-up', { y: 30, opacity: 0 });
+  gsap.set('.portrait-inner img', { scale: 1.3 });
+
+  gsap.timeline({ defaults: { ease: 'power3.inOut' } })
+    .to('.loader path', { strokeDashoffset: 0, duration: 1.1, stagger: 0.25 })       // draw N, then M
+    .to('.loader-mark', { scale: 0.85, opacity: 0, duration: 0.45 }, '+=0.15')
+    .to(loader, { yPercent: -100, duration: 0.9, ease: 'expo.inOut' }, '<0.1')       // panel slides up
+    .to('.hero-title .line > span', { yPercent: 0, duration: 1.1, stagger: 0.12, ease: 'expo.out' }, '-=0.45')
+    .to('.fade-up', { y: 0, opacity: 1, duration: 0.9, stagger: 0.1, ease: 'power3.out' }, '<0.15')
+    .to('.portrait-inner img', { scale: 1, duration: 1.4, ease: 'expo.out' }, '<')
+    .add(() => { loader.style.display = 'none'; root.classList.remove('intro-lock'); });
+}
+
+function setupScrollAnimations() {
+  /* ---------- 2) Portrait parallax ----------
+     While the hero scrolls out of view, the image layer moves DOWN inside its
+     frame (opposite to the page), so the photo seems to lag behind → depth.
+     PARALLAX = % of the layer's own height. The layer is 112% of the frame, so
+     ±4.5 → ±5% of the frame ≈ 10% total travel. Keep it ≤ ±5.3, or the bleed
+     set in CSS (inset: -6%) runs out and an edge shows.
+     Only transform is animated; the grayscale→colour hover is pure CSS (style.css). */
+  const PARALLAX = 4.5;
+  gsap.fromTo('.portrait-inner', { yPercent: -PARALLAX }, {
+    yPercent: PARALLAX, ease: 'none',  // 'none' = speed matches the scroll exactly
+    scrollTrigger: {
+      trigger: '.hero',
+      start: 'top top',     // starts at page load (hero at the top)…
+      end: 'bottom top',    // …ends when the hero has fully scrolled away
+      scrub: true,          // progress follows the scrollbar, no delay
+    },
+  });
+  // The name drifts up a little faster than the page → layered feel.
+  gsap.to('.hero-copy', {
+    yPercent: -12, ease: 'none',
+    scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
+  });
+
+  /* ---------- 3) Marquee: constant drift + scroll-velocity boost ----------
+     The tween runs forever at 1x. We control its timeScale:
+     scrolling fast → up to 6x, scrolling up → runs backwards, then eases to 1x. */
+  const marquee = gsap.to('.marquee-track', { xPercent: -50, duration: 40, ease: 'none', repeat: -1 });
+  let dir = 1, boost = 1, current = 1;
+  ScrollTrigger.create({
+    start: 0, end: 'max',
+    onUpdate: (self) => {
+      dir = self.direction; // 1 = down, -1 = up
+      boost = 1 + Math.min(Math.abs(self.getVelocity()) / 250, 5);
+    },
+  });
+  gsap.ticker.add(() => {
+    boost += (1 - boost) * 0.05;          // boost decays back to 1
+    const target = boost * dir;
+    current += (target - current) * 0.1;  // smooth so direction flips don't snap
+    marquee.timeScale(current);
+  });
+
+  /* ---------- 4) About read-along ---------- */
+  buildAboutReveal();
+
+  /* ---------- 5) Statement: big lines rise from their masks on enter ---------- */
+  gsap.from('.statement .line > span', {
+    yPercent: 110, duration: 1.1, stagger: 0.12, ease: 'expo.out',
+    scrollTrigger: { trigger: '.statement', start: 'top 75%' },
+  });
+
+  // Section labels + project rows: light fade-up on enter.
+  $$('.label, .project, .contact-big').forEach((el) => {
+    gsap.from(el, {
+      y: 24, opacity: 0, duration: 0.8, ease: 'power3.out',
+      scrollTrigger: { trigger: el, start: 'top 90%' },
+    });
+  });
+}
