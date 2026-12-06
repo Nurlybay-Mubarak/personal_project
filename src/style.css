@@ -477,6 +477,65 @@ html[lang='kk'] .portrait-img[data-avatar='kk'] {
 .project:focus-visible .p-inner { transform: translateX(var(--shift)); }
 .project:focus-visible .p-arrow { transform: var(--arrow-on); }
 
+/* HORIZONTAL MODE (.work--h, set by main.ts → setupWork)
+   Only with .motion + a mouse + a window ≥ 860×560. ScrollTrigger pins the section
+   for one viewport height and slides the track (.projects) sideways with transform
+   as you scroll down. Everywhere else (touch, reduced motion, no JS, small windows)
+   none of this applies and Work stays the vertical list above. */
+.work-progress { display: none; }
+.work.work--h {
+  max-width: none; padding: 0;
+  height: 100vh;
+  display: flex; flex-direction: column;
+  overflow: clip; /* clip, not hidden: hidden would make it a scroll container, and
+                     focusing an off-screen panel would scroll it behind GSAP's back */
+}
+.work--h > .label {
+  padding: clamp(5.5rem, 13vh, 7.5rem) var(--gutter) 0;
+  margin-bottom: clamp(1rem, 3vh, 2rem);
+}
+.work--h .projects {
+  flex: 1; min-height: 0;
+  display: flex; width: max-content;
+  position: relative; /* offsetParent for the panels (main.ts measures offsetLeft) */
+  padding-inline: var(--gutter);
+  border-top: 0;
+  will-change: transform;
+}
+/* One panel per project: almost the full height, ~60% of the width, so the next
+   panel always peeks in from the right and says "this goes sideways". */
+.work--h .projects > li {
+  width: clamp(560px, 60vw, 960px);
+  border-left: 1px solid var(--line);
+}
+.work--h .projects > li:last-child { border-right: 1px solid var(--line); }
+.work--h .project { height: 100%; }
+.work--h .p-inner {
+  height: 100%;
+  grid-template-columns: 1fr auto; grid-template-rows: 1fr auto;
+  align-items: end;
+  padding: clamp(1.5rem, 3vw, 2.75rem);
+}
+/* Poster-size numbers: 01 / 02 / 03 become the panel's main graphic. */
+.work--h .p-num {
+  grid-column: 1; grid-row: 1; align-self: start; padding-top: 0;
+  font-size: clamp(5rem, 22vh, 13rem); line-height: 0.8; letter-spacing: -0.01em;
+}
+.work--h .p-main { grid-column: 1 / -1; grid-row: 2; }
+.work--h .p-title { font-size: clamp(2.25rem, 4.4vw, 4.75rem); max-width: 14ch; }
+.work--h .p-arrow { grid-column: 2; grid-row: 1; align-self: start; }
+.work--h .project::after { display: none; } /* the panels have side rules instead */
+
+.work--h .work-progress {
+  display: flex; align-items: center; gap: 1rem;
+  padding: clamp(1rem, 3vh, 1.75rem) var(--gutter);
+  font: 500 0.78rem/1 var(--body); letter-spacing: 0.16em; color: var(--muted);
+}
+.wp-count { font-variant-numeric: tabular-nums; }
+.wp-current { color: var(--text); }
+.wp-bar { flex: 1; max-width: 240px; height: 1px; background: var(--line); }
+.wp-bar span { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
+
 /* Floating WebGL canvas (created by webgl-hover.ts) */
 .hover-canvas {
   position: fixed; top: 0; left: 0; z-index: 50;

@@ -185,29 +185,44 @@ async function initMotion() {
   }
 }
 
+/* Media query for the pinned horizontal Work section: a mouse (same gate as the WebGL
+   hover) AND enough room for full-height panels. Below that, Work stays a vertical list. */
+const WORK_H = `${FINE_POINTER} and (min-width: 860px) and (min-height: 560px)`;
+/* The pin's ScrollTrigger while horizontal mode is on, so in-page links can land on its
+   start (the pin adds scroll distance, so the section's own top is not where it starts). */
+let workPin: ScrollTrigger | null = null;
+
+type Reveal = (row: HTMLElement, delay?: number) => unknown;
+
 function setupWork() {
   /* ---------- Selected work: the exhibit ----------
      Mouse devices only (the caller checks FINE_POINTER). On touch the rows are simply
      there, with no reveal and no hover effects (see style.css).
 
-     a) REVEAL. Each row opens from the bottom through clip-path (a mask, not a fade),
-        its bottom rule draws in from the left (--draw, style.css), the title rises and
-        un-skews, then number, tags and arrow follow. ScrollTrigger.batch groups the rows
-        that enter together, so they cascade with a stagger. Only clip-path / opacity and
-        transforms of elements WITHOUT a CSS transform transition are tweened (.p-inner,
-        .p-main and .p-arrow have hover transitions on transform; animating those from
-        GSAP would make the two fight). Everything is cleared at the end, so hover/focus
-        styles are back in full control. */
+     gsap.matchMedia picks one of two layouts and owns everything it creates: when the
+     window crosses the breakpoint, all tweens, ScrollTriggers and inline styles of the
+     old layout are reverted (and the cleanup functions run) before the new one is built.
+     - wide window   → HORIZONTAL: pinned section, panels slide sideways (setupWorkHorizontal)
+     - narrower      → VERTICAL: the list with scroll reveal + kinetic skew (as before)
+
+     REVEAL (both layouts). Each row/panel opens from the bottom through clip-path (a mask,
+     not a fade), the title rises and un-skews, then number, tags and arrow follow. Only
+     clip-path / opacity and transforms of elements WITHOUT a CSS transform transition are
+     tweened (.p-inner, .p-main and .p-arrow have hover transitions on transform; animating
+     those from GSAP would make the two fight). Everything is cleared at the end, so
+     hover/focus styles are back in full control. */
   const rows = $$('.project');
   const part = (row: HTMLElement, s: string) => row.querySelector(s);
-  gsap.set(rows, { clipPath: 'inset(100% 0% 0% 0%)', '--draw': 0 });
-  rows.forEach((row) => {
-    gsap.set(part(row, '.p-title'), { yPercent: 70, skewY: 5, transformOrigin: '0% 100%' });
-    gsap.set([part(row, '.p-num'), part(row, '.p-tags'), part(row, '.p-arrow')], { opacity: 0 });
-    gsap.set(part(row, '.p-num'), { xPercent: -60 });
-    gsap.set(part(row, '.p-tags'), { y: 14 });
-  });
-  const reveal = (row: HTMLElement, delay: number) => gsap.timeline({
+  const hide = () => {
+    gsap.set(rows, { clipPath: 'inset(100% 0% 0% 0%)', '--draw': 0 });
+    rows.forEach((row) => {
+      gsap.set(part(row, '.p-title'), { yPercent: 70, skewY: 5, transformOrigin: '0% 100%' });
+      gsap.set([part(row, '.p-num'), part(row, '.p-tags'), part(row, '.p-arrow')], { opacity: 0 });
+      gsap.set(part(row, '.p-num'), { xPercent: -60 });
+      gsap.set(part(row, '.p-tags'), { y: 14 });
+    });
+  };
+  const reveal: Reveal = (row, delay = 0) => gsap.timeline({
     delay, defaults: { ease: 'expo.out' },
     onComplete: () => {
       gsap.set(row, { clearProps: 'clipPath,--draw' });
@@ -220,16 +235,27 @@ function setupWork() {
     .to(part(row, '.p-num'), { xPercent: 0, opacity: 1, duration: 0.9 }, 0.45)
     .to(part(row, '.p-tags'), { y: 0, opacity: 1, duration: 0.9 }, 0.55)
     .to(part(row, '.p-arrow'), { opacity: 1, duration: 0.6, ease: 'power2.out' }, 0.7);
+
+  gsap.matchMedia().add({ horizontal: WORK_H, mouse: FINE_POINTER }, (ctx) => {
+    if (!ctx.conditions!.mouse) return; // the mouse went away: plain list, nothing hidden
+    hide();
+    return ctx.conditions!.horizontal ? setupWorkHorizontal(rows, reveal) : setupWorkVertical(rows, reveal);
+  });
+}
+
+/* VERTICAL list (window too small for panels). Same behaviour as before. */
+function setupWorkVertical(rows: HTMLElement[], reveal: Reveal) {
+  // ScrollTrigger.batch groups the rows that enter together, so they cascade.
   ScrollTrigger.batch(rows, {
     start: 'top 88%', once: true,
     onEnter: (batch) => batch.forEach((row, i) => reveal(row as HTMLElement, i * 0.14)),
   });
 
-  /* b) KINETIC SKEW. While the list is on screen, scroll speed leans the titles a little
-        (down = forward, up = back) and they straighten when scrolling stops. Velocity
-        comes from the same Lenis -> ScrollTrigger.update pipeline as everything else.
-        It skews the whole <ol> (one composited layer) rather than each title, which the
-        reveal above is tweening. quickTo reuses one tween instead of creating new ones. */
+  /* KINETIC SKEW. While the list is on screen, scroll speed leans the titles a little
+     (down = forward, up = back) and they straighten when scrolling stops. Velocity
+     comes from the same Lenis -> ScrollTrigger.update pipeline as everything else.
+     It skews the whole <ol> (one composited layer) rather than each title, which the
+     reveal above is tweening. quickTo reuses one tween instead of creating new ones. */
   const list = $('.projects');
   const skewTo = gsap.quickTo(list, 'skewY', { duration: 0.6, ease: 'power3.out' });
   ScrollTrigger.create({
@@ -237,7 +263,97 @@ function setupWork() {
     onUpdate: (self) => skewTo(gsap.utils.clamp(-3, 3, self.getVelocity() / -400)),
     onToggle: (self) => { if (!self.isActive) skewTo(0); },
   });
-  ScrollTrigger.addEventListener('scrollEnd', () => skewTo(0));
+  const straighten = () => skewTo(0);
+  ScrollTrigger.addEventListener('scrollEnd', straighten);
+  return () => ScrollTrigger.removeEventListener('scrollEnd', straighten);
+}
+
+/* HORIZONTAL: pin the section, slide the track of panels with the scroll.
+   ONE ScrollTrigger drives it: the track's x (scrub), the "01 / 03" indicator, the
+   panel reveals and the kinetic lean all come from its onUpdate. Lenis needs nothing
+   new: it already feeds ScrollTrigger.update (setupSmoothScroll), and the pin simply
+   adds scroll distance to the page.
+   Pin distance = how far the track has to travel (its width minus the viewport), so it
+   grows with the number of projects: 1 px of scroll = 1 px of sideways travel. For 3
+   panels at ~60vw that is about one screen of extra scrolling: noticeable, not tiring.
+   (The WebGL hover needs no change: it listens to pointer events on .projects and
+   positions its canvas in viewport coordinates, so it works on the moving track.) */
+function setupWorkHorizontal(rows: HTMLElement[], reveal: Reveal) {
+  const section = $('#work');
+  const track = $('.projects');
+  const panels = [...track.children] as HTMLElement[];
+  const current = $('.wp-current');
+  const bar = $('.wp-bar span');
+  const pad = (n: number) => String(n).padStart(2, '0');
+  $('.wp-total').textContent = pad(panels.length);
+  section.classList.add('work--h');
+
+  const distance = () => Math.max(0, track.scrollWidth - document.documentElement.clientWidth);
+  const lean = gsap.quickTo(track, 'skewX', { duration: 0.5, ease: 'power3.out' });
+  const revealed = new Set<number>();
+  // Reveal every panel whose left edge has come 85% of the way into the screen.
+  // Several at once (first view) cascade with a small stagger.
+  const revealUpTo = (x: number) => {
+    let n = 0;
+    panels.forEach((li, i) => {
+      if (revealed.has(i) || li.offsetLeft - x > innerWidth * 0.85) return;
+      revealed.add(i);
+      reveal(rows[i], 0.14 * n++);
+    });
+  };
+
+  const tween = gsap.to(track, {
+    x: () => -distance(),
+    ease: 'none', // position follows the scrollbar exactly
+    scrollTrigger: {
+      trigger: section,
+      start: 'top top',
+      end: () => `+=${distance()}`,
+      pin: true,
+      scrub: true,               // Lenis already smooths the scroll; no second smoothing
+      invalidateOnRefresh: true, // re-measure on resize / language switch (titles change)
+      refreshPriority: 1,        // measure this pin BEFORE the triggers below it (Statement,
+                                 // Contact), so their start/end include the pin's extra height
+      onUpdate: (self) => {
+        revealUpTo(self.progress * distance());
+        current.textContent = pad(Math.round(self.progress * (panels.length - 1)) + 1);
+        bar.style.transform = `scaleX(${self.progress})`;
+        lean(gsap.utils.clamp(-4, 4, self.getVelocity() / -350)); // lean with scroll speed
+      },
+      onToggle: (self) => { if (!self.isActive) lean(0); },
+    },
+  });
+  workPin = tween.scrollTrigger!;
+  const straighten = () => lean(0);
+  ScrollTrigger.addEventListener('scrollEnd', straighten);
+
+  // Panels already on screen when the section scrolls into view (the pin's onUpdate
+  // only runs once it is pinned). once: true → it removes itself after firing.
+  ScrollTrigger.create({ trigger: section, start: 'top 75%', once: true, onEnter: () => revealUpTo(0) });
+
+  /* KEYBOARD. Tab order and screen-reader order are the DOM order, unchanged. When a
+     project gets focus, scroll the page to the point where its panel is centred, so the
+     focused panel (with its visible focus style) is always on screen. */
+  const onFocus = (e: FocusEvent) => {
+    const li = (e.target as Element).closest<HTMLElement>('.projects > li');
+    if (!li || !workPin) return;
+    const x = gsap.utils.clamp(0, distance(), li.offsetLeft - (innerWidth - li.offsetWidth) / 2);
+    const y = workPin.start + x; // 1 px of scroll = 1 px of travel
+    if (smooth) smooth.scrollTo(y, { duration: 0.7 });
+    else scrollTo(0, y);
+  };
+  section.addEventListener('focusin', onFocus);
+
+  // New pin spacing → every trigger created before this one must re-measure.
+  ScrollTrigger.refresh();
+
+  return () => { // window got smaller / mouse went away: back to the vertical list
+    ScrollTrigger.removeEventListener('scrollEnd', straighten);
+    section.removeEventListener('focusin', onFocus);
+    section.classList.remove('work--h');
+    bar.style.removeProperty('transform');
+    workPin = null;
+  };
 }
 
 function setupSpotlight() {
@@ -309,7 +425,11 @@ function setupSmoothScroll() {
       const target = id === '#' ? null : document.querySelector<HTMLElement>(id);
       if (!target) return;
       e.preventDefault();
-      lenis.scrollTo(target, { offset: id === '#top' ? 0 : -80 });
+      // Pinned horizontal Work: the pin wraps the section in a spacer and moves it while
+      // pinned, so its box isn't where the section "starts". Go to the pin's start
+      // instead (section top at the top of the screen, first panel in view).
+      if (workPin && target.id === 'work') lenis.scrollTo(workPin.start);
+      else lenis.scrollTo(target, { offset: id === '#top' ? 0 : -80 });
       target.setAttribute('tabindex', '-1');
       target.focus({ preventScroll: true });
     });
@@ -373,6 +493,9 @@ function playIntro() {
       root.classList.remove('intro-lock');
       introDone = true;
       smooth?.start(); // scrolling back on (Lenis was stopped while the panel was up)
+      // intro-lock hid the scrollbar; it's back now, so the page is a few px narrower.
+      // Re-measure every trigger (the Work pin's distance depends on the width).
+      ScrollTrigger.refresh();
       // Hand the hero back to plain markup: no leftover clip layer, and the name becomes
       // one text node again (letters as separate boxes lose the font's kerning pairs).
       gsap.set('.portrait-frame', { clearProps: 'clipPath' });
