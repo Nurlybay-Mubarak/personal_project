@@ -8,7 +8,10 @@
    112% of the frame's height, so object-fit: cover draws the square ≈ 1.4× the frame's
    width: ≤ 504 CSS px on phones (360px frame), ≤ 616 px on desktop (440px frame).
    480/720/1024 cover those at 1x–2x; 1024 = source width, never upscaled.
-   The PNG sources are ~1.5 MB each, so they stay out of public/ and are never shipped. */
+   The PNG sources are ~1.5 MB each, so they stay out of public/ and are never shipped.
+   They are also kept OUT of git (.gitignore: assets-src/): the repo is public and the
+   committed WebP files in public/avatars are all the site needs. Keep the PNGs locally
+   (or anywhere private) to regenerate the WebPs. */
 import sharp from 'sharp';
 import fs from 'node:fs';
 
