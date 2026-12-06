@@ -212,9 +212,16 @@ html.intro-lock { overflow: clip; } /* page can't scroll while the intro plays *
 .label::before { content: ''; width: 8px; height: 8px; background: var(--accent); border-radius: 50%; }
 .accent { color: var(--accent); }
 
-/* Masked line: the outer .line clips, the inner span is what moves. */
-.line { display: block; overflow: hidden; padding-bottom: 0.06em; }
+/* Masked line: the outer .line clips, the inner span is what moves.
+   Headlines use line-height 0.9–0.95, which puts the top of the line box only ~0.9em
+   above the baseline, but Cyrillic diacritics go higher: the breve of uppercase «Й»
+   (НУРЛЫБАЙ, Жүйені) reaches 1.03–1.04em in Oswald (measured), so overflow:hidden
+   used to shave it off. padding-top makes the mask 0.2em taller upwards (~0.07em of
+   room above the breve); the equal negative margin keeps the layout where it was. */
+.line { display: block; overflow: hidden; padding-top: 0.2em; margin-top: -0.2em; padding-bottom: 0.06em; }
 .line > span { display: inline-block; }
+/* Hero name, split into letters for the intro (main.ts → playIntro). */
+.hero-title .char { display: inline-block; }
 
 /* ===================================================================
    Hero
@@ -275,7 +282,8 @@ html[lang='kk'] :is(.portrait, .spotlight) { --glow: var(--glow-kk); }
   content: ''; position: absolute; z-index: -1;
   inset: -8% -6% 4% -6%; /* stops above the caption */
   background: radial-gradient(closest-side, var(--glow), transparent);
-  opacity: 0.28;
+  /* --halo: 0→1 fades the glow in with the intro (main.ts); 1 when there is no motion. */
+  opacity: calc(0.28 * var(--halo, 1));
   pointer-events: none;
 }
 @media (max-width: 859px) { .portrait { justify-self: start; width: min(100%, 360px); } }

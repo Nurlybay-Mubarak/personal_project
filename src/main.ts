@@ -246,19 +246,68 @@ function playIntro() {
   root.classList.add('intro-lock'); // no scrolling during the intro (CSS: overflow: clip)
   const loader = $('.loader');
 
-  // Hide hero pieces up-front (the loader covers the screen, so no flash).
-  gsap.set('.hero-title .line > span', { yPercent: 110 });   // below its mask
-  gsap.set('.fade-up', { y: 30, opacity: 0 });
-  gsap.set('.portrait-inner img', { scale: 1.3 });
+  /* Hero entrance pieces. All hidden up-front: the loader covers the screen, so no flash.
+     - name: split into letters; each letter waits below its line mask (.line clips),
+       tilted a little from its bottom-left corner, so the word "unfolds" upwards
+     - copy: eyebrow, tagline, role, caption → a small slide + fade, one after another
+     - portrait: the frame is wiped open from the bottom (clip-path), the photo settles
+       from 1.06× to 1× inside it, and the language halo fades in (--halo, style.css).
+       Only the frame/img transform and clip are touched, never opacity/visibility of the
+       <img>s, so the per-language avatar crossfade (pure CSS) keeps working. */
+  const nameLines = $$('.hero-title .line > span');
+  const chars = nameLines.flatMap(splitChars);
+  const copy = ['.eyebrow', '.hero-tagline', '.hero-role', '.portrait-cap'];
+  gsap.set(chars, { yPercent: 130, rotate: 8, transformOrigin: '0% 100%' });
+  gsap.set(copy, { y: 26, opacity: 0 });
+  gsap.set('.portrait-frame', { clipPath: 'inset(100% 0% 0% 0%)' });
+  gsap.set('.portrait-inner img', { scale: 1.06 });
+  gsap.set('.portrait', { '--halo': 0 });
 
   gsap.timeline({ defaults: { ease: 'power3.inOut' } })
     .to('.loader path', { strokeDashoffset: 0, duration: 1.1, stagger: 0.25 })       // draw N, then M
     .to('.loader-mark', { scale: 0.85, opacity: 0, duration: 0.45 }, '+=0.15')
     .to(loader, { yPercent: -100, duration: 0.9, ease: 'expo.inOut' }, '<0.1')       // panel slides up
-    .to('.hero-title .line > span', { yPercent: 0, duration: 1.1, stagger: 0.12, ease: 'expo.out' }, '-=0.45')
-    .to('.fade-up', { y: 0, opacity: 1, duration: 0.9, stagger: 0.1, ease: 'power3.out' }, '<0.15')
-    .to('.portrait-inner img', { scale: 1, duration: 1.4, ease: 'expo.out' }, '<')
-    .add(() => { loader.style.display = 'none'; root.classList.remove('intro-lock'); });
+    .addLabel('hero', '-=0.45')                                                      // panel half gone
+    .to(chars, { yPercent: 0, rotate: 0, duration: 1.15, stagger: 0.035, ease: 'expo.out' }, 'hero')
+    .to('.portrait-frame', { clipPath: 'inset(0% 0% 0% 0%)', duration: 1.3, ease: 'expo.inOut' }, 'hero')
+    .to('.portrait-inner img', { scale: 1, duration: 1.8, ease: 'expo.out' }, 'hero+=0.2')
+    .to('.portrait', { '--halo': 1, duration: 1.2, ease: 'power2.out' }, 'hero+=0.5')
+    .to(copy, { y: 0, opacity: 1, duration: 0.9, stagger: 0.12, ease: 'power3.out' }, 'hero+=0.45')
+    .add(() => {
+      loader.style.display = 'none';
+      root.classList.remove('intro-lock');
+      // Hand the hero back to plain markup: no leftover clip layer, and the name becomes
+      // one text node again (letters as separate boxes lose the font's kerning pairs).
+      gsap.set('.portrait-frame', { clearProps: 'clipPath' });
+      // Read the word from .sr-only (textContent of the whole span would be word + letters).
+      // No .sr-only = applyLang() already replaced the text (language switched by keyboard
+      // during the intro), so it is plain text in the new language: leave it alone.
+      nameLines.forEach((el) => {
+        const word = el.querySelector('.sr-only')?.textContent;
+        if (word != null) el.textContent = word;
+      });
+    });
+}
+
+/** Split one line of the hero name into letter spans for the intro.
+    Same accessibility pattern as splitWords: screen readers get the word once from
+    .sr-only; the letters are aria-hidden so the name isn't spelled out. */
+function splitChars(el: HTMLElement): HTMLElement[] {
+  const text = el.textContent ?? '';
+  const sr = document.createElement('span');
+  sr.className = 'sr-only';
+  sr.textContent = text;
+  const visual = document.createElement('span');
+  visual.setAttribute('aria-hidden', 'true');
+  const chars = Array.from(text, (ch) => {      // Array.from: by code point, so Ұ, Ү, Ә stay whole
+    const s = document.createElement('span');
+    s.className = 'char';
+    s.textContent = ch;
+    return s;
+  });
+  visual.append(...chars);
+  el.replaceChildren(sr, visual);
+  return chars;
 }
 
 function setupScrollAnimations() {
